@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 # We want to include the deleted_at field in the primary key,
 # but we also want to allow it to be nullable. MySQL doesn't allow nullable fields in primary keys, so:
 NULL_FOR_DELETED_AT = datetime(1000, 1, 1, 0, 0)
+ALERT_RETENTION_INGESTION_LOCK = "keep_alert_retention_ingestion"
 
 
 DB_CONNECTION_STRING = config("DATABASE_CONNECTION_STRING", default=None)

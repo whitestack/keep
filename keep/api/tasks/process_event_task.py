@@ -14,7 +14,7 @@ import dateutil
 from arq import Retry
 from fastapi.datastructures import FormData
 from opentelemetry import trace
-from sqlmodel import Session
+from sqlmodel import Session, func, select
 
 # internals
 from keep.api.alert_deduplicator.alert_deduplicator import AlertDeduplicator
@@ -28,6 +28,7 @@ from keep.api.core.db import (
     get_alerts_by_fingerprint,
     get_all_presets_dtos,
     get_enrichment_with_session,
+    get_last_alert_by_fingerprint,
     get_last_alert_hashes_by_fingerprints,
     get_session_sync,
     get_started_at_for_alerts,
@@ -44,6 +45,7 @@ from keep.api.core.metrics import (
 from keep.api.models.action_type import ActionType
 from keep.api.models.alert import AlertDto, AlertStatus
 from keep.api.models.db.alert import Alert, AlertAudit, AlertRaw
+from keep.api.models.db.helpers import ALERT_RETENTION_INGESTION_LOCK
 from keep.api.models.db.incident import IncidentStatus
 from keep.api.models.incident import IncidentDto
 from keep.api.tasks.notification_cache import get_notification_cache
@@ -127,13 +129,33 @@ def __validate_last_received(event):
             ).isoformat()
 
 
+def _is_current_duplicate(tenant_id: str, event: AlertDto, session: Session) -> bool:
+    """Recheck a duplicate and adjust its classification if the latest event changed."""
+    if session.get_bind().dialect.name != "postgresql":
+        return True
+
+    # The original hash lookup happened in a separate transaction. Hold this lock
+    # until the audit/enrichment commit so retention cannot remove the alert here.
+    lock_key = func.hashtext(ALERT_RETENTION_INGESTION_LOCK)
+    session.exec(select(func.pg_advisory_xact_lock_shared(lock_key)))
+    last_alert = get_last_alert_by_fingerprint(
+        tenant_id, event.fingerprint, session, for_update=True
+    )
+    current_hash = last_alert.alert_hash if last_alert else None
+    if current_hash and current_hash == event.alert_hash:
+        return True
+
+    event.isFullDuplicate = False
+    event.isPartialDuplicate = bool(current_hash)
+    return False
+
+
 def __save_to_db(
     tenant_id,
     provider_type,
     session: Session,
     raw_events: list[dict],
     formatted_events: list[AlertDto],
-    deduplicated_events: list[AlertDto],
     provider_id: str | None = None,
     timestamp_forced: datetime.datetime | None = None,
 ):
@@ -156,7 +178,11 @@ def __save_to_db(
         # add audit to the deduplicated events
         # TODO: move this to the alert deduplicator
         if KEEP_AUDIT_EVENTS_ENABLED:
-            for event in deduplicated_events:
+            for event in formatted_events:
+                if not event.isFullDuplicate or not _is_current_duplicate(
+                    tenant_id, event, session
+                ):
+                    continue
                 audit = AlertAudit(
                     tenant_id=tenant_id,
                     fingerprint=event.fingerprint,
@@ -177,6 +203,10 @@ def __save_to_db(
                     action_description="Alert lastReceived enriched on deduplication",
                 )
 
+        # Events reclassified after the recheck still need to be inserted.
+        formatted_events = [
+            event for event in formatted_events if not event.isFullDuplicate
+        ]
         enriched_formatted_events = []
         saved_alerts = []
 
@@ -436,14 +466,6 @@ def __handle_formatted_events(
                 event, deduplication_rules, last_alerts_fingerprint_to_hash
             )
 
-        # filter out the deduplicated events
-        deduplicated_events = list(
-            filter(lambda event: event.isFullDuplicate, formatted_events)
-        )
-        formatted_events = list(
-            filter(lambda event: not event.isFullDuplicate, formatted_events)
-        )
-
     with tracer.start_as_current_span("process_event_save_to_db"):
         # save to db
         enriched_formatted_events = __save_to_db(
@@ -452,7 +474,6 @@ def __handle_formatted_events(
             session,
             raw_events,
             formatted_events,
-            deduplicated_events,
             provider_id,
             timestamp_forced,
         )
