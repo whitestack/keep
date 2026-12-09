@@ -161,39 +161,56 @@ class TopologiesService:
                 if vm_pattern.search(vm.display_name)
             ]
 
+        hypervisor_ids = {
+            service.id
+            for service in services
+            if service.category == "hypervisor" and service.id is not None
+        }
+
+        # Map each port to the hypervisors it is bound to (port -> hypervisor).
+        port_hypervisors: dict[int, set[int]] = {}
+        for service in services:
+            if service.category != "port" or service.id is None:
+                continue
+            for dependency in service.dependencies:
+                if dependency.depends_on_service_id in hypervisor_ids:
+                    port_hypervisors.setdefault(service.id, set()).add(
+                        dependency.depends_on_service_id
+                    )
+
+        def get_vm_hypervisor_ids(vm: TopologyService) -> set[int]:
+            """Explicit VM -runs_on-> hypervisor link first, else via its ports."""
+            runs_on = {
+                dependency.depends_on_service_id
+                for dependency in vm.dependencies
+                if dependency.protocol == "runs_on"
+                and dependency.depends_on_service_id in hypervisor_ids
+            }
+            if runs_on:
+                return runs_on
+            via_ports: set[int] = set()
+            for dependency in vm.dependencies:
+                via_ports |= port_hypervisors.get(
+                    dependency.depends_on_service_id, set()
+                )
+            return via_ports
+
         # If a hypervisor was specified, restrict the VMs to that hypervisor.
         if hypervisor_name:
             matching_hypervisors = {
                 service.id
                 for service in services
-                if service.category == "hypervisor"
+                if service.id in hypervisor_ids
                 and hypervisor_name.casefold() in service.display_name.casefold()
-                and service.id is not None
             }
 
-            # Find ports connected to the matching hypervisors.
-            matching_port_ids = {
-                service.id
-                for service in services
-                if service.category == "port"
-                and service.id is not None
-                and any(
-                    dependency.depends_on_service_id in matching_hypervisors
-                    for dependency in service.dependencies
-                )
-            }
-
-            # Keep VMs connected to those ports.
             vms = [
                 vm
                 for vm in vms
-                if any(
-                    dependency.depends_on_service_id in matching_port_ids
-                    for dependency in vm.dependencies
-                )
+                if get_vm_hypervisor_ids(vm) & matching_hypervisors
             ]
+
         # Apply a deterministic per-hypervisor limit.
-        
         if max_vms_per_hypervisor is not None:
             if max_vms_per_hypervisor < 1:
                 raise HTTPException(
@@ -201,36 +218,11 @@ class TopologiesService:
                     detail="max_vms_per_hypervisor must be at least 1",
                 )
 
-            # Map each hypervisor to its directly connected ports.
-            ports_by_hypervisor: dict[int, set[int]] = {}
-
-            for service in services:
-                if service.category != "port" or service.id is None:
-                    continue
-
-                for dependency in service.dependencies:
-                    hypervisor_id = dependency.depends_on_service_id
-                    target = services_by_id.get(hypervisor_id)
-
-                    if target and target.category == "hypervisor":
-                        ports_by_hypervisor.setdefault(
-                            hypervisor_id, set()
-                        ).add(service.id)
-
-            # Map each hypervisor to its connected VMs through their ports.
             vms_by_hypervisor: dict[int, list[TopologyService]] = {}
 
             for vm in vms:
-                vm_port_ids = {
-                    dependency.depends_on_service_id
-                    for dependency in vm.dependencies
-                }
-
-                for hypervisor_id, port_ids in ports_by_hypervisor.items():
-                    if vm_port_ids & port_ids:
-                        vms_by_hypervisor.setdefault(
-                            hypervisor_id, []
-                        ).append(vm)
+                for hypervisor_id in get_vm_hypervisor_ids(vm):
+                    vms_by_hypervisor.setdefault(hypervisor_id, []).append(vm)
 
             # Apply the limit independently to each hypervisor.
             selected_vms: list[TopologyService] = []

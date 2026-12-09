@@ -49,9 +49,9 @@ import {
 } from "@/app/(keep)/topology-v2/model";
 import { TopologySearchAutocomplete } from "@/app/(keep)/topology-v2/ui/TopologySearchAutocomplete";
 import "@xyflow/react/dist/style.css";
-import { areSetsEqual } from "@/utils/helpers";
 import { getLayoutedElements } from "@/app/(keep)/topology-v2/ui/map/getLayoutedElements";
 import { getNodesAndEdgesFromTopologyData } from "@/app/(keep)/topology-v2/ui/map/getNodesAndEdgesFromTopologyData";
+import { groupNodesByHypervisor } from "@/app/(keep)/topology-v2/ui/map/groupNodesByHypervisor";
 import { ResourceStatusEdge } from "@/app/(keep)/topology-v2/ui/map/resource-status-edge";
 import { TopologyLegend } from "@/app/(keep)/topology-v2/ui/map/topology-legend";
 import { useIncidents } from "@/utils/hooks/useIncidents";
@@ -443,7 +443,8 @@ export function TopologyMap({
     setSelectedObjectId,
   ]);
 
-  const previousNodesIds = useRef<Set<string>>(new Set());
+  // Node ids + parent assignments of the last layout; a change re-runs layout.
+  const previousLayoutKey = useRef<string>("");
 
   const { data: allIncidents } = useIncidents({});
   const { useLastAlerts } = useAlerts();
@@ -463,13 +464,23 @@ export function TopologyMap({
         mutateTopologyData
       );
 
-      const newNodes = Array.from(nodeMap.values());
-      const newEdges = Array.from(edgeMap.values());
+      const {
+        nodes: newNodes,
+        edges: newEdges,
+        parents,
+      } = groupNodesByHypervisor(
+        Array.from(nodeMap.values()),
+        Array.from(edgeMap.values()),
+        topologyData
+      );
 
-      if (
-        previousNodesIds.current.size > 0 &&
-        areSetsEqual(previousNodesIds.current, new Set(nodeMap.keys()))
-      ) {
+      // Same nodes in the same groups: keep positions, only refresh data.
+      const layoutKey = newNodes
+        .map((n) => `${n.id}>${parents.get(n.id) ?? ""}`)
+        .sort()
+        .join("|");
+
+      if (previousLayoutKey.current && previousLayoutKey.current === layoutKey) {
         setEdges((previous) => {
           const previousById = new Map(previous.map((edge) => [edge.id, edge]));
           return newEdges.map((edge) => ({
@@ -489,9 +500,8 @@ export function TopologyMap({
           })
         );
         return;
-      } else {
-        previousNodesIds.current = new Set(nodeMap.keys());
       }
+      previousLayoutKey.current = layoutKey;
 
       const layoutedElements = getLayoutedElements(newNodes, newEdges);
 
@@ -517,16 +527,24 @@ export function TopologyMap({
             : []
         )
       );
-      // Hide all nodes and edges that are not part of selected applications
-      setNodes((prev) =>
-        prev.map((n) => {
-          const isSelectedService = selectedServiceNodesIds.has(n.id);
+      // Hide all nodes and edges that are not part of selected applications.
+      // A hypervisor group stays visible while any of its children is shown,
+      // since child positions are relative to it.
+      setNodes((prev) => {
+        const visibleParents = new Set(
+          prev
+            .filter((n) => n.parentId && selectedServiceNodesIds.has(n.id))
+            .map((n) => n.parentId!)
+        );
+        return prev.map((n) => {
+          const isSelectedService =
+            selectedServiceNodesIds.has(n.id) || visibleParents.has(n.id);
           return {
             ...n,
             hidden: n.type === "service" && !isSelectedService,
           };
-        })
-      );
+        });
+      });
       setEdges((prev) =>
         prev.map((e) => {
           const isSelectedService =

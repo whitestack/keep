@@ -30,6 +30,8 @@ export interface TopologyService {
   applications: TopologyApplicationMinimal[];
   incidents?: number;
   alerts?: number;
+  // Number of nested nodes when rendered as a hypervisor group (client-side)
+  childCount?: number;
   is_manual: boolean;
 }
 
