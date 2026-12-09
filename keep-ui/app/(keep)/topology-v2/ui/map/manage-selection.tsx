@@ -35,7 +35,7 @@ export function ManageSelection({
   getServiceById: (_id: string) => TopologyService | undefined;
 }) {
   const { setSelectedObjectId } = useContext(TopologySearchContext);
-  const { applications, addApplication, removeApplication, updateApplication } =
+  const { applications, removeApplication, updateApplication } =
     useTopologyApplications();
   const [selectedApplication, setSelectedApplication] =
     useState<TopologyApplication | null>(null);
@@ -140,16 +140,6 @@ export function ManageSelection({
     );
   };
 
-  const createApplication = async (
-    applicationValues: Omit<TopologyApplication, "id">
-  ) => {
-    const application = await addApplication(applicationValues);
-    setIsModalOpen(false);
-    setSelectedApplication(application);
-    setSelectedServices([]);
-    setSelectedObjectId(application.id);
-  };
-
   const deleteApplication = useCallback(
     async (applicationId: string) => {
       try {
@@ -211,7 +201,7 @@ export function ManageSelection({
     );
   };
 
-  const renderCreateApplicationAndManageServicesForm = () => {
+  const renderManageServicesForm = () => {
     return (
       <>
         <p>
@@ -247,14 +237,6 @@ export function ManageSelection({
                 Delete {selectedServices.length === 1 ? "Service" : "Services"}
               </Button>
             )}
-          <Button
-            color="orange"
-            size="xs"
-            variant="primary"
-            onClick={() => setIsModalOpen(true)}
-          >
-            Create Application
-          </Button>
         </div>
         {serviceToEdit && (
           <AddEditNodeSidePanel
@@ -272,21 +254,6 @@ export function ManageSelection({
             }}
           />
         )}
-        <ApplicationModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          actionType="create"
-          application={{
-            services: selectedServices.map(
-              (node: TopologyServiceWithMutator) => ({
-                id: node.id,
-                name: node.display_name as string,
-                service: node.service,
-              })
-            ),
-          }}
-          onSubmit={createApplication}
-        />
       </>
     );
   };
@@ -309,8 +276,14 @@ export function ManageSelection({
     );
   };
 
+  // Update/Delete only apply to manual services; without them the bar would
+  // just repeat the name and cover the pinned details card.
+  const hasServiceActions =
+    selectedServices.length > 0 &&
+    selectedServices.every((service) => service.is_manual === true);
+
   if (
-    selectedServices.length === 0 &&
+    !hasServiceActions &&
     selectedApplication === null &&
     !isDependencyEditable
   ) {
@@ -325,8 +298,8 @@ export function ManageSelection({
       )}
     >
       {selectedApplication !== null ? renderManageApplicationForm() : null}
-      {selectedApplication === null && selectedServices.length > 0
-        ? renderCreateApplicationAndManageServicesForm()
+      {selectedApplication === null && hasServiceActions
+        ? renderManageServicesForm()
         : null}
       {isDependencyEditable ? renderEditEdgeToolBar() : null}
     </div>
