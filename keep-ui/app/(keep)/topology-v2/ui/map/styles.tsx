@@ -1,7 +1,7 @@
 import { MarkerType } from "@xyflow/react";
 
-export const nodeWidth = 260;
-export const nodeHeight = 128;
+export const nodeWidth = 220;
+export const nodeHeight = 64;
 
 // Edge No Hover
 export const edgeLabelBgStyleNoHover = {

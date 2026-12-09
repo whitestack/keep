@@ -8,7 +8,8 @@ import {
     ChevronUp,
     Activity,
     Boxes,
-    Plug
+    Plug,
+    X
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { TopologyService } from "@/app/(keep)/topology-v2/model/models";
@@ -25,9 +26,13 @@ import {
     isVmMetricsField,
 } from "@/app/(keep)/topology-v2/lib/vm-metrics";
 import { VmMetricsDetails } from "@/app/(keep)/topology-v2/ui/map/vm-metrics";
+import { Badge } from "@tremor/react";
+import { getColorForUUID } from "@/app/(keep)/topology-v2/lib/badge-colors";
 
 type Props = {
     service: TopologyService;
+    /** When set, a close button is shown in the header. */
+    onClose?: () => void;
 };
 
 function getIcon(type: string) {
@@ -37,7 +42,7 @@ function getIcon(type: string) {
     return Boxes;
 }
 
-export default function ServiceDetailsCard({ service }: Props) {
+export default function ServiceDetailsCard({ service, onClose }: Props) {
     const [expanded, setExpanded] = useState(false);
 
     const fields = useMemo(
@@ -77,9 +82,30 @@ export default function ServiceDetailsCard({ service }: Props) {
                     status={status}
                     title={getResourceStatusDescription(service, fields)}
                 />
+
+                {onClose && (
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close details"
+                        className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                )}
             </div>
 
             {vmMetrics && <VmMetricsDetails metrics={vmMetrics} />}
+
+            {service.applications?.length > 0 && (
+                <div className="flex flex-wrap gap-1 border-t border-border px-4 py-3">
+                    {service.applications.map((app) => (
+                        <Badge key={app.id} color={getColorForUUID(app.id)}>
+                            {app.name}
+                        </Badge>
+                    ))}
+                </div>
+            )}
 
             {/* Attributes */}
             {attributes.length > 0 && (

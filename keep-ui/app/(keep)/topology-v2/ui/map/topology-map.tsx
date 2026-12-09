@@ -54,6 +54,8 @@ import { getNodesAndEdgesFromTopologyData } from "@/app/(keep)/topology-v2/ui/ma
 import { groupNodesByHypervisor } from "@/app/(keep)/topology-v2/ui/map/groupNodesByHypervisor";
 import { ResourceStatusEdge } from "@/app/(keep)/topology-v2/ui/map/resource-status-edge";
 import { TopologyLegend } from "@/app/(keep)/topology-v2/ui/map/topology-legend";
+import { PinnedNodeContext } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
+import { PinnedDetailsPanel } from "@/app/(keep)/topology-v2/ui/map/pinned-details-panel";
 import { useIncidents } from "@/utils/hooks/useIncidents";
 import { EdgeBase, Connection } from "@xyflow/system";
 import { AddEditNodeSidePanel } from "@/app/(keep)/topology-v2/ui/map/AddEditNodeSidePanel";
@@ -69,7 +71,10 @@ import { downloadFileFromString } from "@/shared/lib/downloadFileFromString";
 import { PlusIcon } from "@heroicons/react/20/solid";
 import { TbTopologyRing } from "react-icons/tb";
 import { useAlerts } from "@/entities/alerts/model";
-import { TopologyFilters, TopologyFiltersValue } from "@/app/(keep)/topology-v2/topology-filter-panel";
+import {
+  TopologyFilters,
+  TopologyFiltersValue,
+} from "@/app/(keep)/topology-v2/topology-filter-panel";
 
 const defaultFitViewOptions: FitViewOptions = {
   padding: 0.1,
@@ -146,6 +151,8 @@ export function TopologyMap({
   }, [initialSelectedApplicationIds, setSelectedApplicationIds]);
 
   const [isSidePanelOpen, setIsSidePanelOpen] = useState<boolean>(false);
+  // Node whose details stay pinned in the floating card on the right.
+  const [pinnedNodeId, setPinnedNodeId] = useState<string | null>(null);
 
   const applicationMap = useMemo(() => {
     const map = new Map<string, TopologyApplication>();
@@ -159,7 +166,10 @@ export function TopologyMap({
   const [nodes, setNodes] = useState<TopologyNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
 
-  const reactFlowInstanceRef = useRef<ReactFlowInstance<TopologyNode, Edge> | null>(null);
+  const reactFlowInstanceRef = useRef<ReactFlowInstance<
+    TopologyNode,
+    Edge
+  > | null>(null);
 
   const highlightNodes = useCallback((nodeIds: string[]) => {
     setNodes((nds) =>
@@ -265,6 +275,27 @@ export function TopologyMap({
     },
     [topologyData]
   );
+
+  // Looked up from topologyData so the card refreshes with the data and
+  // closes itself when the node is gone (e.g. filtered out).
+  const pinnedService = pinnedNodeId ? getServiceById(pinnedNodeId) : undefined;
+
+  const onNodeClick = useCallback((_: React.MouseEvent, node: TopologyNode) => {
+    if (node.type === "service") {
+      setPinnedNodeId(node.id);
+    }
+  }, []);
+
+  const closePinnedDetails = useCallback(() => setPinnedNodeId(null), []);
+
+  useEffect(() => {
+    if (!pinnedNodeId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPinnedNodeId(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pinnedNodeId]);
 
   const api = useApi();
   const edgeReconnectSuccessful = useRef(true);
@@ -480,7 +511,10 @@ export function TopologyMap({
         .sort()
         .join("|");
 
-      if (previousLayoutKey.current && previousLayoutKey.current === layoutKey) {
+      if (
+        previousLayoutKey.current &&
+        previousLayoutKey.current === layoutKey
+      ) {
         setEdges((previous) => {
           const previousById = new Map(previous.map((edge) => [edge.id, edge]));
           return newEdges.map((edge) => ({
@@ -604,11 +638,13 @@ export function TopologyMap({
             onSelect={handleSelectFromSearch}
           />
           <TopologyFilters
-            value={filters ?? {
-              vmNameRegex: "",
-              hypervisorName: "",
-              maxVmsPerHypervisor: "",
-            }}
+            value={
+              filters ?? {
+                vmNameRegex: "",
+                hypervisorName: "",
+                maxVmsPerHypervisor: "",
+              }
+            }
             onApply={(nextFilters) => onFiltersChange?.(nextFilters)}
           />
 
@@ -672,35 +708,47 @@ export function TopologyMap({
         </div>
         <Card className="p-0 h-full mx-auto relative overflow-hidden flex flex-col">
           <ReactFlowProvider>
-            <ManageSelection
-              topologyMutator={mutateTopologyData}
-              getServiceById={getServiceById}
-            />
-            <ReactFlow
-              className="topology-v2-map"
-              nodes={nodes}
-              edges={edges}
-              minZoom={0.1}
-              snapToGrid
-              fitView
-              fitViewOptions={defaultFitViewOptions}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onReconnect={onReconnect}
-              onReconnectStart={onReconnectStart}
-              onReconnectEnd={onReconnectEnd}
-              onConnect={onConnect}
-              zoomOnDoubleClick={true}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              onInit={(instance) => {
-                reactFlowInstanceRef.current = instance;
-              }}
+            <PinnedNodeContext.Provider
+              value={pinnedService ? pinnedNodeId : null}
             >
-              <Background variant={BackgroundVariant.Lines} />
-              <Controls />
-              <TopologyLegend />
-            </ReactFlow>
+              <ManageSelection
+                topologyMutator={mutateTopologyData}
+                getServiceById={getServiceById}
+              />
+              <ReactFlow
+                className="topology-v2-map"
+                nodes={nodes}
+                edges={edges}
+                minZoom={0.1}
+                snapToGrid
+                fitView
+                fitViewOptions={defaultFitViewOptions}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                onReconnect={onReconnect}
+                onReconnectStart={onReconnectStart}
+                onReconnectEnd={onReconnectEnd}
+                onConnect={onConnect}
+                onNodeClick={onNodeClick}
+                onPaneClick={closePinnedDetails}
+                zoomOnDoubleClick={true}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                onInit={(instance) => {
+                  reactFlowInstanceRef.current = instance;
+                }}
+              >
+                <Background variant={BackgroundVariant.Lines} />
+                <Controls />
+                <TopologyLegend />
+                {pinnedService && (
+                  <PinnedDetailsPanel
+                    service={pinnedService}
+                    onClose={closePinnedDetails}
+                  />
+                )}
+              </ReactFlow>
+            </PinnedNodeContext.Provider>
           </ReactFlowProvider>
           {!topologyData ||
             (topologyData?.length === 0 && (

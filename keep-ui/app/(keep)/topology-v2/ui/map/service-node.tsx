@@ -10,8 +10,6 @@ import {
 } from "@floating-ui/react";
 import { useRouter } from "next/navigation";
 import { ServiceNodeType } from "@/app/(keep)/topology-v2/model/models";
-import { Badge } from "@tremor/react";
-import { getColorForUUID } from "@/app/(keep)/topology-v2/lib/badge-colors";
 import { clsx } from "clsx";
 import { DynamicImageProviderIcon } from "@/components/ui";
 import ServiceDetailsCard from "@/app/(keep)/topology-v2/ui/map/service-detail-card";
@@ -19,17 +17,24 @@ import {
   getResourceName,
   getResourceStatus,
   getResourceStatusDescription,
+  RESOURCE_STATES,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
 import { ResourceStatusBadge } from "@/app/(keep)/topology-v2/ui/map/resource-status-badge";
-import { getVmMetrics } from "@/app/(keep)/topology-v2/lib/vm-metrics";
-import { VmMetricsSummary } from "@/app/(keep)/topology-v2/ui/map/vm-metrics";
 import { groupHeaderHeight } from "@/app/(keep)/topology-v2/ui/map/group-layout";
+import { usePinnedNodeId } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 
 const THRESHOLD = 5;
 
-export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
+export function ServiceNode({
+  id,
+  data,
+  selected,
+}: NodeProps<ServiceNodeType>) {
   const router = useRouter();
-  const [showDetails, setShowDetails] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  // The pinned side card already shows this node's details.
+  const isPinned = usePinnedNodeId() === id;
+  const showDetails = hovered && !isPinned;
   const { refs, floatingStyles, placement, isPositioned } = useFloating({
     open: showDetails,
     strategy: "fixed",
@@ -44,7 +49,6 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
   const name = getResourceName(data);
   const status = getResourceStatus(data);
   const category = data.category?.trim().toLowerCase();
-  const vmMetrics = getVmMetrics(data);
   const serviceIdentifier = data.display_name?.trim() || data.service;
 
   const handleIncidentClick = () => {
@@ -65,8 +69,8 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
   // For groups only the header shows details, so hovering nested nodes doesn't.
   const hoverProps = {
     ref: refs.setReference,
-    onMouseEnter: () => setShowDetails(true),
-    onMouseLeave: () => setShowDetails(false),
+    onMouseEnter: () => setHovered(true),
+    onMouseLeave: () => setHovered(false),
   };
 
   const countBadge =
@@ -112,13 +116,13 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
         <div
           className={clsx(
             "h-full w-full rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 transition-colors dark:border-slate-600 dark:bg-slate-800/40 dark:text-slate-100",
-            selected && "border-tremor-brand"
+            (selected || isPinned) && "border-tremor-brand"
           )}
           data-testid="hypervisor-group"
         >
           <div
             {...hoverProps}
-            className="relative flex items-center gap-3 rounded-t-2xl border-b border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-slate-900"
+            className="relative flex cursor-pointer items-center gap-3 rounded-t-2xl border-b border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-slate-900"
             style={{ height: groupHeaderHeight }}
           >
             {categoryIcon(24, "h-9 w-9")}
@@ -145,36 +149,26 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
         <div
           {...hoverProps}
           className={clsx(
-            "flex h-full w-full flex-col gap-2 bg-white p-3 border-2 border-gray-200 rounded-xl shadow-lg relative transition-colors dark:bg-slate-900 dark:text-slate-100",
-            selected && "border-tremor-brand"
+            "relative flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border-2 border-gray-200 bg-white px-3 shadow-md transition-colors dark:bg-slate-900 dark:text-slate-100",
+            (selected || isPinned) && "border-tremor-brand"
           )}
+          data-testid="service-node"
         >
-          <div className="flex items-center gap-3">
-            <strong
-              className="min-w-0 flex-1 break-words text-base font-semibold leading-tight line-clamp-2"
-              title={name}
-            >
-              {name}
-            </strong>
-
-            {categoryIcon(28, "h-11 w-11")}
-          </div>
-          <ResourceStatusBadge
-            status={status}
+          {categoryIcon(24, "h-9 w-9")}
+          <strong
+            className="min-w-0 flex-1 break-words text-sm font-semibold leading-tight line-clamp-2"
+            title={name}
+          >
+            {name}
+          </strong>
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: RESOURCE_STATES[status.state].color }}
+            role="img"
+            aria-label={`Resource status: ${status.label}`}
             title={getResourceStatusDescription(data)}
           />
-          {vmMetrics && <VmMetricsSummary metrics={vmMetrics} />}
           {countBadge}
-          <div className="flex flex-wrap gap-1">
-            {data?.applications?.map((app) => {
-              const color = getColorForUUID(app.id);
-              return (
-                <Badge key={app.id} color={color}>
-                  {app.name}
-                </Badge>
-              );
-            })}
-          </div>
         </div>
       )}
 

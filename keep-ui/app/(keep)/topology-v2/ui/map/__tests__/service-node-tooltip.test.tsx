@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { NodeProps } from "@xyflow/react";
 import type { ServiceNodeType } from "@/app/(keep)/topology-v2/model/models";
 import { ServiceNode } from "@/app/(keep)/topology-v2/ui/map/service-node";
+import { PinnedNodeContext } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 
 jest.mock("@xyflow/react", () => ({
   Handle: () => null,
@@ -97,9 +98,7 @@ describe("resource tooltip positioning", () => {
   ])("chooses %s/%s -> %s using available screen space", async (x, y, side) => {
     nodeRect = rect(Number(x), Number(y), 260, 160);
     render(<ServiceNode {...props} />);
-    fireEvent.mouseEnter(
-      screen.getByTitle("test-vm").parentElement!.parentElement!
-    );
+    fireEvent.mouseEnter(screen.getByTestId("service-node"));
     await waitFor(() => {
       const popup = document.querySelector("[data-placement]");
       expect(popup).toHaveAttribute("data-placement", side);
@@ -112,7 +111,7 @@ describe("resource tooltip positioning", () => {
 
   it("repositions an open tooltip when the node moves", async () => {
     render(<ServiceNode {...props} />);
-    const node = screen.getByTitle("test-vm").parentElement!.parentElement!;
+    const node = screen.getByTestId("service-node");
     fireEvent.mouseEnter(node);
     await waitFor(() =>
       expect(document.querySelector("[data-placement]")).toHaveAttribute(
@@ -128,6 +127,24 @@ describe("resource tooltip positioning", () => {
       )
     );
     fireEvent.mouseLeave(node);
+    expect(document.querySelector("[data-placement]")).not.toBeInTheDocument();
+  });
+
+  it("shows only icon, name and status on the node itself", () => {
+    render(<ServiceNode {...props} />);
+    const node = screen.getByTestId("service-node");
+    expect(node).toHaveTextContent(/^test-vm$/);
+    expect(screen.getByLabelText(/Resource status:/)).toBeInTheDocument();
+    expect(document.querySelector("[data-placement]")).not.toBeInTheDocument();
+  });
+
+  it("does not open the hover tooltip for the pinned node", () => {
+    render(
+      <PinnedNodeContext.Provider value="vm-id">
+        <ServiceNode {...props} />
+      </PinnedNodeContext.Provider>
+    );
+    fireEvent.mouseEnter(screen.getByTestId("service-node"));
     expect(document.querySelector("[data-placement]")).not.toBeInTheDocument();
   });
 });

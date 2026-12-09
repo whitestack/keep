@@ -10,11 +10,8 @@ import {
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
 
-function getLeafSize(node: TopologyNode): Size {
-  const isInstance =
-    typeof node.data.category === "string" &&
-    node.data.category.trim().toLowerCase() === "instance";
-  return { width: nodeWidth, height: nodeHeight + (isInstance ? 32 : 0) };
+function getLeafSize(_node: TopologyNode): Size {
+  return { width: nodeWidth, height: nodeHeight };
 }
 
 /**
