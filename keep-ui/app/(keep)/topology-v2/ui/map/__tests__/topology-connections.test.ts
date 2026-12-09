@@ -57,7 +57,7 @@ describe("topology connections", () => {
       id: "connection",
       source: "port",
       target: "host",
-      label: "connected_to",
+      label: "",
       type: "resourceStatus",
       data: {
         state: "healthy",
@@ -87,12 +87,17 @@ describe("topology connections", () => {
     expect(edge?.style?.strokeDasharray).toBeTruthy();
   });
 
-  it("keeps empty protocol labels and omits edges to absent resources", () => {
+  it("hides unknown/connected_to labels, keeps others, and omits edges to absent resources", () => {
     const noProtocol = {
       ...port,
       dependencies: [{ ...port.dependencies[0], protocol: "unknown" }],
     };
     expect(build(noProtocol, host).edgeMap.get("connection")?.label).toBe("");
+    const http = {
+      ...port,
+      dependencies: [{ ...port.dependencies[0], protocol: "http" }],
+    };
+    expect(build(http, host).edgeMap.get("connection")?.label).toBe("http");
     expect(build(port).edgeMap.size).toBe(0);
   });
 
