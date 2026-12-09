@@ -23,6 +23,13 @@ import {
 import type { ResourceConnectionData } from "@/app/(keep)/topology-v2/ui/map/resource-status-edge";
 import { getPortTraffic } from "@/app/(keep)/topology-v2/lib/port-traffic";
 
+// Protocols that say nothing beyond the drawn edge itself.
+const HIDDEN_EDGE_LABELS = new Set<string | undefined>([
+  undefined,
+  "unknown",
+  "connected_to",
+]);
+
 export function getNodesAndEdgesFromTopologyData(
   topologyData: TopologyService[],
   applicationsMap: Map<string, TopologyApplication>,
@@ -102,7 +109,9 @@ export function getNodesAndEdgesFromTopologyData(
           type: "resourceStatus",
           source: service.id.toString(),
           target: dependencyService.id.toString(),
-          label: dependency.protocol === "unknown" ? "" : dependency.protocol,
+          label: HIDDEN_EDGE_LABELS.has(dependency.protocol)
+            ? ""
+            : dependency.protocol,
           data: connectionData,
           ariaLabel: `Connection ${source.name} to ${target.name}. Inferred condition: ${RESOURCE_STATES[state].label}.`,
           style: {
