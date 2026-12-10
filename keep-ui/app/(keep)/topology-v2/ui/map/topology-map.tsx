@@ -289,6 +289,9 @@ export function TopologyMap({
     | Pick<TopologyService, "incidents" | "alerts">
     | undefined;
 
+  // Whether the map is shifted left to make room for the details card.
+  const shiftedForCardRef = useRef(false);
+
   const onNodeClick = useCallback((_: React.MouseEvent, node: TopologyNode) => {
     if (node.type !== "service") return;
     setPinnedNodeId(node.id);
@@ -296,6 +299,7 @@ export function TopologyMap({
     const instance = reactFlowInstanceRef.current;
     const internal = instance?.getInternalNode(node.id);
     if (!instance || !internal) return;
+    shiftedForCardRef.current = true;
     const { zoom } = instance.getViewport();
     const { x, y } = internal.internals.positionAbsolute;
     const width = internal.measured.width ?? 0;
@@ -342,16 +346,27 @@ export function TopologyMap({
     [edges, focus]
   );
 
-  const closePinnedDetails = useCallback(() => setPinnedNodeId(null), []);
+  const closePinnedDetails = useCallback(() => {
+    setPinnedNodeId(null);
+    // Undo only the card offset, keeping any pan or zoom made meanwhile.
+    const instance = reactFlowInstanceRef.current;
+    if (!shiftedForCardRef.current || !instance) return;
+    shiftedForCardRef.current = false;
+    const viewport = instance.getViewport();
+    instance.setViewport(
+      { ...viewport, x: viewport.x + PINNED_CARD_OFFSET },
+      { duration: 300 }
+    );
+  }, []);
 
   useEffect(() => {
     if (!pinnedNodeId) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPinnedNodeId(null);
+      if (event.key === "Escape") closePinnedDetails();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pinnedNodeId]);
+  }, [pinnedNodeId, closePinnedDetails]);
 
   const api = useApi();
   const edgeReconnectSuccessful = useRef(true);
