@@ -5,11 +5,12 @@ from typing import List, Optional
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import and_, or_, exists
+from sqlalchemy import and_, delete, exists, or_, update
 from sqlalchemy.orm import joinedload, selectinload
 from sqlmodel import Session, select
 
 from keep.api.core.db_utils import get_aggreated_field
+from keep.api.models.db.provider import Provider
 from keep.api.models.db.topology import (
     TopologyApplication,
     TopologyApplicationDtoIn,
@@ -114,6 +115,53 @@ def validate_non_manual_exists(
 
 
 class TopologiesService:
+    @staticmethod
+    def lock_installed_provider(
+        tenant_id: str, provider_id: str, session: Session
+    ) -> bool:
+        """Hold the provider's write lock until the caller finishes its transaction."""
+        # A no-op update also acquires a write lock on SQLite.
+        result = session.exec(
+            update(Provider)
+            .where(Provider.tenant_id == tenant_id, Provider.id == provider_id)
+            .values(configuration_key=Provider.configuration_key)
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount == 1
+
+    @staticmethod
+    def delete_provider_topology(
+        tenant_id: str, provider_id: str, session: Session
+    ) -> None:
+        """Remove a provider's discovered nodes and links in the caller's transaction."""
+        owned_nodes = (
+            TopologyService.tenant_id == tenant_id,
+            TopologyService.source_provider_id == provider_id,
+            TopologyService.is_manual.is_not(True),
+        )
+        owned_ids = select(TopologyService.id).where(*owned_nodes)
+
+        session.exec(
+            delete(TopologyServiceDependency)
+            .where(
+                or_(
+                    TopologyServiceDependency.service_id.in_(owned_ids),
+                    TopologyServiceDependency.depends_on_service_id.in_(owned_ids),
+                )
+            )
+            .execution_options(synchronize_session=False)
+        )
+        session.exec(
+            delete(TopologyServiceApplication)
+            .where(TopologyServiceApplication.service_id.in_(owned_ids))
+            .execution_options(synchronize_session=False)
+        )
+        session.exec(
+            delete(TopologyService)
+            .where(*owned_nodes)
+            .execution_options(synchronize_session=False)
+        )
+
     
     @staticmethod
     def _filter_whitecloud_topology_services(

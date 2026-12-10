@@ -37,6 +37,7 @@ import {
   getIncidentsHref,
   getServiceIdentifier,
 } from "@/app/(keep)/topology-v2/lib/resource-links";
+import { PHYSICAL_RESOURCES } from "@/app/(keep)/topology-v2/ui/map/physical-resources";
 
 type Props = {
   service: TopologyService;
@@ -56,10 +57,14 @@ function getFallbackIcon(type: string) {
 /** Same category icon as the map node, with a generic one as fallback. */
 function ResourceIcon({ type }: { type: string }) {
   const [failed, setFailed] = useState(false);
+  // Physical WhiteCloud categories have their own icon instead of an SVG file.
+  const PhysicalIcon = PHYSICAL_RESOURCES.get(type)?.icon;
   const Fallback = getFallbackIcon(type);
   return (
     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
-      {failed ? (
+      {PhysicalIcon ? (
+        <PhysicalIcon className="h-6 w-6" aria-hidden="true" />
+      ) : failed ? (
         <Fallback className="h-5 w-5" aria-hidden="true" />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
@@ -164,6 +169,7 @@ export default function ServiceDetailsCard({ service, onClose }: Props) {
   );
 
   const type = service.category?.trim().toLowerCase() || "resource";
+  const typeLabel = PHYSICAL_RESOURCES.get(type)?.label ?? type;
   const status = getResourceStatus(service, fields);
   const name = getResourceName(service, fields);
   const vmMetrics = getVmMetrics(service);
@@ -183,8 +189,8 @@ export default function ServiceDetailsCard({ service, onClose }: Props) {
           >
             {name}
           </h2>
-          <p className="text-xs capitalize text-slate-500 dark:text-slate-400">
-            {type}
+          <p className="text-xs text-slate-500 first-letter:uppercase dark:text-slate-400">
+            {typeLabel}
           </p>
         </div>
         <ResourceStatusBadge

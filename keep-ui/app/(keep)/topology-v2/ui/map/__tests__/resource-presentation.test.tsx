@@ -49,6 +49,15 @@ describe("resource presentation", () => {
     expect(screen.getByText("5-minute average")).toBeInTheDocument();
   });
 
+  it("labels physical WhiteCloud resources in the details card", () => {
+    render(
+      <ServiceDetailsCard
+        service={{ ...resource, category: "switch-port", display_name: "eth1" }}
+      />
+    );
+    expect(screen.getByText("Switch port")).toBeInTheDocument();
+  });
+
   it("offers alert and incident links with counts only when pinned", () => {
     const service = {
       ...resource,
