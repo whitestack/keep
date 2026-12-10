@@ -5,6 +5,7 @@ import {
   RESOURCE_STATES,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
 import { getVmMetrics } from "@/app/(keep)/topology-v2/lib/vm-metrics";
+import { PHYSICAL_RESOURCES } from "@/app/(keep)/topology-v2/ui/map/physical-resources";
 import { VmMetricsSummary } from "@/app/(keep)/topology-v2/ui/map/vm-metrics";
 
 type Props = {
@@ -15,7 +16,8 @@ type Props = {
 export function ResourceHoverCard({ service }: Props) {
   const name = getResourceName(service);
   const status = getResourceStatus(service);
-  const type = service.category?.trim().toLowerCase() || "resource";
+  const category = service.category?.trim().toLowerCase() || "resource";
+  const type = PHYSICAL_RESOURCES.get(category)?.label ?? category;
   const vmMetrics = getVmMetrics(service);
   const incidents = service.incidents ?? 0;
   const alerts = service.alerts ?? 0;
@@ -26,7 +28,7 @@ export function ResourceHoverCard({ service }: Props) {
         {name}
       </h3>
       <div className="mt-1 flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-        <span className="capitalize">{type}</span>
+        <span className="inline-block first-letter:uppercase">{type}</span>
         <span aria-hidden="true">·</span>
         <span
           className="h-2 w-2 rounded-full"

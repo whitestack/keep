@@ -18,6 +18,7 @@ const data: ResourceConnectionData = {
   sourceStatus: "Active",
   targetStatus: "Active",
   traffic: {
+    interfaceLabel: "Virtual interface",
     portName: "Port 10.100.32.142",
     receivedBps: 0,
     transmittedBps: 2370.6,
@@ -29,6 +30,7 @@ const data: ResourceConnectionData = {
 describe("connection traffic tooltip", () => {
   it("shows units, a real zero, the averaging window and the update time", () => {
     render(<ConnectionTooltip data={data} />);
+    expect(screen.getByText("Virtual interface traffic")).toBeInTheDocument();
     expect(screen.getByText("0 bps")).toBeInTheDocument();
     expect(screen.getByText("2.37 kbps")).toBeInTheDocument();
     expect(screen.getByText("Average over 5m")).toBeInTheDocument();
@@ -78,6 +80,30 @@ describe("connection traffic tooltip", () => {
     fireEvent.blur(trigger);
     await waitFor(() =>
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
+    );
+  });
+
+  it("identifies physical traffic in the tooltip and accessible edge label", async () => {
+    const props = {
+      id: "physical-edge",
+      data: {
+        ...data,
+        traffic: {
+          ...data.traffic!,
+          interfaceLabel: "Physical interface",
+          portName: "enp59s0f0",
+        },
+      },
+    } as React.ComponentProps<typeof ResourceStatusEdge>;
+    render(
+      <svg>
+        <ResourceStatusEdge {...props} />
+      </svg>
+    );
+    const edge = screen.getByRole("img", { name: /Physical interface enp59s0f0/ });
+    fireEvent.focus(edge);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Physical interface traffic"
     );
   });
 

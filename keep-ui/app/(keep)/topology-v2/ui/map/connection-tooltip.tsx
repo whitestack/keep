@@ -15,7 +15,7 @@ export function ConnectionTooltip({ data }: { data?: ResourceConnectionData }) {
       </p>
       {traffic && (
         <div className="flex flex-col gap-1 border-t border-current/20 pt-2">
-          <p className="text-xs font-medium">Virtual interface traffic</p>
+          <p className="text-xs font-medium">{traffic.interfaceLabel} traffic</p>
           <p className="break-words text-xs">{traffic.portName}</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <dt>Received</dt>

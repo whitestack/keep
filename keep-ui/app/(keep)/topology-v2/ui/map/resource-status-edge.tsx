@@ -32,8 +32,14 @@ export function ResourceStatusEdge(
   const condition = data
     ? `Inferred condition: ${RESOURCE_STATES[data.state].label}. ${data.sourceName}: ${data.sourceStatus}; ${data.targetName}: ${data.targetStatus}. Not measured link health.`
     : "Connection condition unknown";
-  const description = data?.traffic
-    ? `${condition} Virtual interface ${data.traffic.portName}. Received: ${formatBitrate(data.traffic.receivedBps)}. Transmitted: ${formatBitrate(data.traffic.transmittedBps)}.`
+  const traffic = data?.traffic;
+  const description = traffic
+    ? [
+        condition,
+        `${traffic.interfaceLabel} ${traffic.portName}.`,
+        `Received: ${formatBitrate(traffic.receivedBps)}.`,
+        `Transmitted: ${formatBitrate(traffic.transmittedBps)}.`,
+      ].join(" ")
     : condition;
 
   return (

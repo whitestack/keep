@@ -26,6 +26,7 @@ import {
   getServiceIdentifier,
 } from "@/app/(keep)/topology-v2/lib/resource-links";
 import { usePinnedNodeId } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
+import { PHYSICAL_RESOURCES } from "@/app/(keep)/topology-v2/ui/map/physical-resources";
 
 const THRESHOLD = 5;
 
@@ -53,6 +54,9 @@ export function ServiceNode({
   const name = getResourceName(data);
   const status = getResourceStatus(data);
   const category = data.category?.trim().toLowerCase();
+  const physicalResource = PHYSICAL_RESOURCES.get(category ?? "");
+  const PhysicalIcon = physicalResource?.icon;
+  const categoryLabel = physicalResource?.label ?? category;
   const serviceIdentifier = getServiceIdentifier(data);
 
   const handleIncidentClick = () => {
@@ -115,16 +119,25 @@ export function ServiceNode({
           "flex shrink-0 items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-800",
           boxClassName
         )}
-        title={category}
+        title={categoryLabel}
       >
-        <DynamicImageProviderIcon
-          className="block object-contain"
-          alt={category}
-          height={size}
-          width={size}
-          title={category}
-          src={`/icons/${category}-icon.svg`}
-        />
+        {PhysicalIcon ? (
+          <PhysicalIcon
+            className="text-slate-600 dark:text-slate-300"
+            style={{ width: size, height: size }}
+            role="img"
+            aria-label={categoryLabel}
+          />
+        ) : (
+          <DynamicImageProviderIcon
+            className="block object-contain"
+            alt={category}
+            height={size}
+            width={size}
+            title={category}
+            src={`/icons/${category}-icon.svg`}
+          />
+        )}
       </div>
     );
 
