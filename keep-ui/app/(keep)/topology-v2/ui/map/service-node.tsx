@@ -12,14 +12,13 @@ import { useRouter } from "next/navigation";
 import { ServiceNodeType } from "@/app/(keep)/topology-v2/model/models";
 import { clsx } from "clsx";
 import { DynamicImageProviderIcon } from "@/components/ui";
-import ServiceDetailsCard from "@/app/(keep)/topology-v2/ui/map/service-detail-card";
+import { ResourceHoverCard } from "@/app/(keep)/topology-v2/ui/map/resource-hover-card";
 import {
   getResourceName,
   getResourceStatus,
   getResourceStatusDescription,
   RESOURCE_STATES,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
-import { ResourceStatusBadge } from "@/app/(keep)/topology-v2/ui/map/resource-status-badge";
 import { groupHeaderHeight } from "@/app/(keep)/topology-v2/ui/map/group-layout";
 import { usePinnedNodeId } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 
@@ -62,8 +61,6 @@ export function ServiceNode({
 
   const incidentsCount = data.incidents ?? 0;
   const alertsCount = data.alerts ?? 0;
-  const badgeColor =
-    incidentsCount < THRESHOLD ? "bg-orange-500" : "bg-red-500";
   const childCount = data.childCount ?? 0;
   const isGroup = childCount > 0;
   // For groups only the header shows details, so hovering nested nodes doesn't.
@@ -73,28 +70,45 @@ export function ServiceNode({
     onMouseLeave: () => setHovered(false),
   };
 
+  // A small numeric badge; the hover card spells out the counts.
   const countBadge =
-    incidentsCount > 0 ? (
-      <span
-        className={`absolute top-[-17px] right-[-20px] mt-2 mr-2 px-2 py-1 text-white text-[7px] leading-[7px] font-bold rounded-full ${badgeColor} hover:cursor-pointer`}
-        onClick={handleIncidentClick}
+    incidentsCount > 0 || alertsCount > 0 ? (
+      <button
+        type="button"
+        className={clsx(
+          "absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white shadow-sm ring-2 ring-white dark:ring-slate-900",
+          incidentsCount > 0
+            ? incidentsCount < THRESHOLD
+              ? "bg-orange-500"
+              : "bg-red-500"
+            : "bg-slate-400"
+        )}
+        onClick={incidentsCount > 0 ? handleIncidentClick : handleAlertClick}
+        aria-label={
+          incidentsCount > 0
+            ? `${incidentsCount} ${incidentsCount === 1 ? "incident" : "incidents"}`
+            : `${alertsCount} ${alertsCount === 1 ? "alert" : "alerts"}`
+        }
       >
-        {incidentsCount} {incidentsCount === 1 ? "incident" : "incidents"}
-      </span>
-    ) : alertsCount > 0 ? (
-      <span
-        className={`absolute top-[-17px] right-[-20px] mt-2 mr-2 px-2 py-1 text-white text-[7px] leading-[7px] font-bold rounded-full ${badgeColor} hover:cursor-pointer`}
-        onClick={handleAlertClick}
-      >
-        {alertsCount} {alertsCount === 1 ? "alert" : "alerts"}
-      </span>
+        {incidentsCount > 0 ? incidentsCount : alertsCount}
+      </button>
     ) : null;
+
+  const statusDot = (
+    <span
+      className="h-2.5 w-2.5 shrink-0 rounded-full"
+      style={{ backgroundColor: RESOURCE_STATES[status.state].color }}
+      role="img"
+      aria-label={`Resource status: ${status.label}`}
+      title={getResourceStatusDescription(data)}
+    />
+  );
 
   const categoryIcon = (size: number, boxClassName: string) =>
     category && (
       <div
         className={clsx(
-          "flex shrink-0 items-center justify-center rounded-lg bg-slate-100 ring-1 ring-inset ring-gray-200 dark:bg-blue-500/10 dark:ring-gray-700",
+          "flex shrink-0 items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-800",
           boxClassName
         )}
         title={category}
@@ -115,14 +129,14 @@ export function ServiceNode({
       {isGroup ? (
         <div
           className={clsx(
-            "h-full w-full rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 transition-colors dark:border-slate-600 dark:bg-slate-800/40 dark:text-slate-100",
+            "h-full w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 transition-colors dark:border-slate-700 dark:bg-slate-800/30 dark:text-slate-100",
             (selected || isPinned) && "border-tremor-brand"
           )}
           data-testid="hypervisor-group"
         >
           <div
             {...hoverProps}
-            className="relative flex cursor-pointer items-center gap-3 rounded-t-2xl border-b border-slate-200 bg-white px-4 dark:border-slate-700 dark:bg-slate-900"
+            className="relative flex cursor-pointer items-center gap-3 rounded-t-2xl border-b border-slate-200/70 bg-white/80 px-4 dark:border-slate-700 dark:bg-slate-900/80"
             style={{ height: groupHeaderHeight }}
           >
             {categoryIcon(24, "h-9 w-9")}
@@ -133,15 +147,11 @@ export function ServiceNode({
               >
                 {name}
               </strong>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                {childCount} nested{" "}
-                {childCount === 1 ? "resource" : "resources"}
+              <span className="text-xs text-slate-400">
+                {childCount} {childCount === 1 ? "resource" : "resources"}
               </span>
             </div>
-            <ResourceStatusBadge
-              status={status}
-              title={getResourceStatusDescription(data)}
-            />
+            {statusDot}
             {countBadge}
           </div>
         </div>
@@ -149,25 +159,19 @@ export function ServiceNode({
         <div
           {...hoverProps}
           className={clsx(
-            "relative flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border-2 border-gray-200 bg-white px-3 shadow-md transition-colors dark:bg-slate-900 dark:text-slate-100",
+            "relative flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 shadow-sm transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-600",
             (selected || isPinned) && "border-tremor-brand"
           )}
           data-testid="service-node"
         >
           {categoryIcon(24, "h-9 w-9")}
           <strong
-            className="min-w-0 flex-1 break-words text-sm font-semibold leading-tight line-clamp-2"
+            className="min-w-0 flex-1 break-words text-sm font-medium leading-tight line-clamp-2"
             title={name}
           >
             {name}
           </strong>
-          <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: RESOURCE_STATES[status.state].color }}
-            role="img"
-            aria-label={`Resource status: ${status.label}`}
-            title={getResourceStatusDescription(data)}
-          />
+          {statusDot}
           {countBadge}
         </div>
       )}
@@ -183,7 +187,7 @@ export function ServiceNode({
             }}
             data-placement={placement}
           >
-            <ServiceDetailsCard service={data} />
+            <ResourceHoverCard service={data} />
           </div>
         </FloatingPortal>
       )}

@@ -738,8 +738,13 @@ export function TopologyMap({
                   reactFlowInstanceRef.current = instance;
                 }}
               >
-                <Background variant={BackgroundVariant.Lines} />
-                <Controls />
+                <Background
+                  variant={BackgroundVariant.Dots}
+                  gap={20}
+                  size={1}
+                  color="#cbd5e1"
+                />
+                <Controls showInteractive={false} />
                 <TopologyLegend />
                 {pinnedService && (
                   <PinnedDetailsPanel
