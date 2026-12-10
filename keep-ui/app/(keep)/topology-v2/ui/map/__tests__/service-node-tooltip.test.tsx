@@ -147,4 +147,24 @@ describe("resource tooltip positioning", () => {
     fireEvent.mouseEnter(screen.getByTestId("service-node"));
     expect(document.querySelector("[data-placement]")).not.toBeInTheDocument();
   });
+
+  it("hovers a compact summary instead of the full details card", async () => {
+    render(<ServiceNode {...props} />);
+    fireEvent.mouseEnter(screen.getByTestId("service-node"));
+    await waitFor(() =>
+      expect(screen.getByText("Click for details")).toBeInTheDocument()
+    );
+    expect(screen.queryByText("Resource details")).not.toBeInTheDocument();
+  });
+
+  it("shows incident counts as a small numeric badge", () => {
+    render(
+      <ServiceNode
+        {...props}
+        data={{ ...props.data, incidents: 2, alerts: 7 }}
+      />
+    );
+    const badge = screen.getByRole("button", { name: "2 incidents" });
+    expect(badge).toHaveTextContent(/^2$/);
+  });
 });
