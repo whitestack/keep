@@ -134,4 +134,34 @@ describe("topology connections", () => {
       expect(edgeMap.get(id)?.data?.state).toBe("healthy");
     }
   });
+
+  it("uses a single measured endpoint on a physical connection", () => {
+    const nic = service({
+      ...port,
+      category: "physical-interface",
+      display_name: "enp59s0f0",
+      description: "LACP: Enabled",
+    });
+    const switchPort = service({
+      ...host,
+      category: "switch-port",
+      display_name: "ethernet1/1/1",
+      description: "Traffic RX bps: 900 | Traffic TX bps: 500",
+    });
+    const unmeasuredEdge = build(nic, switchPort).edgeMap.get("connection");
+    expect(unmeasuredEdge?.data?.traffic).toMatchObject({
+      interfaceLabel: "Physical interface",
+      portName: "ethernet1/1/1",
+      receivedBps: 900,
+      transmittedBps: 500,
+    });
+
+    const measuredNic = { ...nic, description: "Traffic RX bps: 0" };
+    const measuredEdge = build(measuredNic, switchPort).edgeMap.get("connection");
+    expect(measuredEdge?.data?.traffic).toMatchObject({
+      portName: "enp59s0f0",
+      receivedBps: 0,
+      transmittedBps: null,
+    });
+  });
 });
