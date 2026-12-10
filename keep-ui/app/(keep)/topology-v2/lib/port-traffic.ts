@@ -5,6 +5,7 @@ import {
 } from "@/app/(keep)/topology-v2/lib/resource-state";
 
 export type PortTraffic = {
+  interfaceLabel: "Virtual interface" | "Physical interface";
   portName: string;
   receivedBps: number | null;
   transmittedBps: number | null;
@@ -22,20 +23,33 @@ function parseRate(value: string | undefined): number | null {
   return Number.isFinite(rate) && rate >= 0 ? rate : null;
 }
 
+/** Read RX/TX from the endpoint that reported the measurements. */
 export function getPortTraffic(
   service: TopologyService
 ): PortTraffic | undefined {
-  if (service.category?.trim().toLowerCase() !== "port") return undefined;
+  const category = service.category?.trim().toLowerCase();
+  const isPhysicalPort =
+    category === "physical-interface" || category === "switch-port";
+  if (category !== "port" && !isPhysicalPort) return undefined;
+
   const fields = Object.fromEntries(
     Object.entries(parseDescription(service.description)).map(
       ([key, value]) => [key.toLowerCase(), value]
     )
   );
+  const receivedBps = parseRate(fields["traffic rx bps"]);
+  const transmittedBps = parseRate(fields["traffic tx bps"]);
+  // Physical inventory can be present before an exporter reports traffic.
+  if (isPhysicalPort && receivedBps === null && transmittedBps === null) {
+    return undefined;
+  }
+
   const updatedAt = fields["traffic updated at"];
   return {
+    interfaceLabel: isPhysicalPort ? "Physical interface" : "Virtual interface",
     portName: getResourceName(service),
-    receivedBps: parseRate(fields["traffic rx bps"]),
-    transmittedBps: parseRate(fields["traffic tx bps"]),
+    receivedBps,
+    transmittedBps,
     window: /^[1-9]\d*(ms|s|m|h|d|w|y)$/.test(fields["traffic window"] ?? "")
       ? fields["traffic window"]
       : null,

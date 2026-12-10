@@ -23,6 +23,7 @@ import {
 import { ResourceStatusBadge } from "@/app/(keep)/topology-v2/ui/map/resource-status-badge";
 import { getVmMetrics } from "@/app/(keep)/topology-v2/lib/vm-metrics";
 import { VmMetricsSummary } from "@/app/(keep)/topology-v2/ui/map/vm-metrics";
+import { PHYSICAL_RESOURCES } from "@/app/(keep)/topology-v2/ui/map/physical-resources";
 
 const THRESHOLD = 5;
 
@@ -43,6 +44,9 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
   const name = getResourceName(data);
   const status = getResourceStatus(data);
   const category = data.category?.trim().toLowerCase();
+  const physicalResource = PHYSICAL_RESOURCES.get(category ?? "");
+  const PhysicalIcon = physicalResource?.icon;
+  const categoryLabel = physicalResource?.label ?? category;
   const vmMetrics = getVmMetrics(data);
   const serviceIdentifier = data.display_name?.trim() || data.service;
 
@@ -88,16 +92,24 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
                 ring-1 ring-inset ring-gray-200
                 dark:bg-blue-500/10 dark:ring-gray-700
               `}
-              title={category}
+              title={categoryLabel}
             >
-              <DynamicImageProviderIcon
-                className="block object-contain"
-                alt={category}
-                height={28}
-                width={28}
-                title={category}
-                src={`/icons/${category}-icon.svg`}
-              />
+              {PhysicalIcon ? (
+                <PhysicalIcon
+                  className="h-7 w-7"
+                  role="img"
+                  aria-label={categoryLabel}
+                />
+              ) : (
+                <DynamicImageProviderIcon
+                  className="block object-contain"
+                  alt={category}
+                  height={28}
+                  width={28}
+                  title={category}
+                  src={`/icons/${category}-icon.svg`}
+                />
+              )}
             </div>
           )}
         </div>

@@ -16,7 +16,7 @@ const port: TopologyService = {
   is_manual: false,
 };
 
-describe("virtual interface traffic", () => {
+describe("interface traffic", () => {
   it("retains a valid zero independently from a missing direction", () => {
     expect(
       getPortTraffic({
@@ -25,6 +25,7 @@ describe("virtual interface traffic", () => {
           "IP Address: 10.100.32.142 | Traffic RX bps: 0 | Traffic window: 5m | Traffic updated at: 2026-11-12T10:00:00+00:00",
       })
     ).toEqual({
+      interfaceLabel: "Virtual interface",
       portName: "Port 10.100.32.142",
       receivedBps: 0,
       transmittedBps: null,
@@ -60,6 +61,30 @@ describe("virtual interface traffic", () => {
     });
     expect(getPortTraffic({ ...port, category: "instance" })).toBeUndefined();
   });
+
+  it.each(["physical-interface", "switch-port"])(
+    "uses reported traffic for %s and skips inventory-only ports",
+    (category) => {
+      const physicalPort = {
+        ...port,
+        category,
+        display_name: "port-1",
+        description: "LACP: Enabled",
+      };
+      expect(getPortTraffic(physicalPort)).toBeUndefined();
+      expect(
+        getPortTraffic({
+          ...physicalPort,
+          description: "Traffic RX bps: 0",
+        })
+      ).toMatchObject({
+        interfaceLabel: "Physical interface",
+        portName: "port-1",
+        receivedBps: 0,
+        transmittedBps: null,
+      });
+    }
+  );
 
   it.each([
     [0, "0 bps"],
