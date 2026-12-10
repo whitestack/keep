@@ -20,6 +20,7 @@ import {
   NodeChange,
   EdgeChange,
   FitViewOptions,
+  Viewport,
   addEdge,
   reconnectEdge,
 } from "@xyflow/react";
@@ -289,23 +290,31 @@ export function TopologyMap({
     | Pick<TopologyService, "incidents" | "alerts">
     | undefined;
 
-  const onNodeClick = useCallback((_: React.MouseEvent, node: TopologyNode) => {
-    if (node.type !== "service") return;
-    setPinnedNodeId(node.id);
-    // Center the node in the area left of the details card, keeping the zoom.
-    const instance = reactFlowInstanceRef.current;
-    const internal = instance?.getInternalNode(node.id);
-    if (!instance || !internal) return;
-    const { zoom } = instance.getViewport();
-    const { x, y } = internal.internals.positionAbsolute;
-    const width = internal.measured.width ?? 0;
-    const height = internal.measured.height ?? 0;
-    instance.setCenter(
-      x + width / 2 + PINNED_CARD_OFFSET / zoom,
-      y + height / 2,
-      { zoom, duration: 300 }
-    );
-  }, []);
+  // Viewport before the card opened, restored when it closes.
+  const viewportBeforePinRef = useRef<Viewport | null>(null);
+
+  const onNodeClick = useCallback(
+    (_: React.MouseEvent, node: TopologyNode) => {
+      if (node.type !== "service") return;
+      setPinnedNodeId(node.id);
+      // Center the node in the area left of the details card, keeping the zoom.
+      const instance = reactFlowInstanceRef.current;
+      const internal = instance?.getInternalNode(node.id);
+      if (!instance || !internal) return;
+      // Switching between pinned nodes keeps the viewport from the first open.
+      if (!pinnedService) viewportBeforePinRef.current = instance.getViewport();
+      const { zoom } = instance.getViewport();
+      const { x, y } = internal.internals.positionAbsolute;
+      const width = internal.measured.width ?? 0;
+      const height = internal.measured.height ?? 0;
+      instance.setCenter(
+        x + width / 2 + PINNED_CARD_OFFSET / zoom,
+        y + height / 2,
+        { zoom, duration: 300 }
+      );
+    },
+    [pinnedService]
+  );
 
   // Fade everything not connected to the pinned node.
   const focus = useMemo(
@@ -342,16 +351,23 @@ export function TopologyMap({
     [edges, focus]
   );
 
-  const closePinnedDetails = useCallback(() => setPinnedNodeId(null), []);
+  const closePinnedDetails = useCallback(() => {
+    setPinnedNodeId(null);
+    const viewport = viewportBeforePinRef.current;
+    viewportBeforePinRef.current = null;
+    if (viewport) {
+      reactFlowInstanceRef.current?.setViewport(viewport, { duration: 300 });
+    }
+  }, []);
 
   useEffect(() => {
     if (!pinnedNodeId) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPinnedNodeId(null);
+      if (event.key === "Escape") closePinnedDetails();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pinnedNodeId]);
+  }, [pinnedNodeId, closePinnedDetails]);
 
   const api = useApi();
   const edgeReconnectSuccessful = useRef(true);
