@@ -13,7 +13,7 @@ export function PinnedDetailsPanel({
     // nowheel/nopan/nodrag: scrolling or dragging inside the card must not move the map.
     <Panel
       position="top-right"
-      className="nowheel nopan nodrag max-h-[calc(100%-30px)] overflow-y-auto rounded-xl shadow-lg"
+      className="topology-card-enter nowheel nopan nodrag max-h-[calc(100%-30px)] overflow-y-auto rounded-xl shadow-xl ring-1 ring-black/5"
       data-testid="pinned-details-panel"
     >
       <ServiceDetailsCard service={service} onClose={onClose} />

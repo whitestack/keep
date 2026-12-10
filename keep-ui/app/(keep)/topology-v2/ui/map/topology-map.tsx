@@ -284,6 +284,10 @@ export function TopologyMap({
   // Looked up from topologyData so the card refreshes with the data and
   // closes itself when the node is gone (e.g. filtered out).
   const pinnedService = pinnedNodeId ? getServiceById(pinnedNodeId) : undefined;
+  // Incident/alert counts are computed on the node data, not the service.
+  const pinnedNodeData = nodes.find((n) => n.id === pinnedNodeId)?.data as
+    | Pick<TopologyService, "incidents" | "alerts">
+    | undefined;
 
   const onNodeClick = useCallback((_: React.MouseEvent, node: TopologyNode) => {
     if (node.type !== "service") return;
@@ -800,7 +804,13 @@ export function TopologyMap({
                 <TopologyLegend />
                 {pinnedService && (
                   <PinnedDetailsPanel
-                    service={pinnedService}
+                    // Remount per node so the card animates in and resets.
+                    key={pinnedNodeId}
+                    service={{
+                      ...pinnedService,
+                      incidents: pinnedNodeData?.incidents,
+                      alerts: pinnedNodeData?.alerts,
+                    }}
                     onClose={closePinnedDetails}
                   />
                 )}

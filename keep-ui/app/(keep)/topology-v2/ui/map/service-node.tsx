@@ -20,6 +20,11 @@ import {
   RESOURCE_STATES,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
 import { groupHeaderHeight } from "@/app/(keep)/topology-v2/ui/map/group-layout";
+import {
+  getAlertsHref,
+  getIncidentsHref,
+  getServiceIdentifier,
+} from "@/app/(keep)/topology-v2/lib/resource-links";
 import { usePinnedNodeId } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 
 const THRESHOLD = 5;
@@ -48,15 +53,14 @@ export function ServiceNode({
   const name = getResourceName(data);
   const status = getResourceStatus(data);
   const category = data.category?.trim().toLowerCase();
-  const serviceIdentifier = data.display_name?.trim() || data.service;
+  const serviceIdentifier = getServiceIdentifier(data);
 
   const handleIncidentClick = () => {
-    router.push(`/incidents?services=${encodeURIComponent(serviceIdentifier)}`);
+    router.push(getIncidentsHref(serviceIdentifier));
   };
 
   const handleAlertClick = () => {
-    const cel = `service==${JSON.stringify(serviceIdentifier)}`;
-    router.push(`/alerts/feed?cel=${encodeURIComponent(cel)}`);
+    router.push(getAlertsHref(serviceIdentifier));
   };
 
   const incidentsCount = data.incidents ?? 0;

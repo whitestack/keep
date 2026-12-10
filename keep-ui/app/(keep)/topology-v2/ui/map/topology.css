@@ -32,3 +32,24 @@
 .topology-v2-map .react-flow__edge.topology-focused .topology-status-edge {
   stroke-width: 2.5;
 }
+
+.topology-card-enter {
+  animation: topology-card-enter 180ms ease-out;
+}
+
+@keyframes topology-card-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topology-card-enter {
+    animation: none;
+  }
+  .topology-v2-map .react-flow__node,
+  .topology-v2-map .react-flow__edge {
+    transition: none;
+  }
+}
