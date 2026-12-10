@@ -220,7 +220,11 @@ def get_or_create_topology(keep_api_key, keep_api_url):
     # Creating services
     if len(services_existing) == 0:
         process_topology(
-            SINGLE_TENANT_UUID, services_to_create, "Prod-Datadog", "datadog"
+            SINGLE_TENANT_UUID,
+            services_to_create,
+            "Prod-Datadog",
+            "datadog",
+            require_installed_provider=False,
         )
 
         # Create application
