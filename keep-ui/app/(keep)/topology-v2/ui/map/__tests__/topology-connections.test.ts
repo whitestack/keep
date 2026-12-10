@@ -66,8 +66,7 @@ describe("topology connections", () => {
       },
     });
     expect(edge?.ariaLabel).toContain("Inferred condition");
-    // Healthy connections stay neutral; color is reserved for problems.
-    expect(edge?.style?.stroke).not.toBe(RESOURCE_STATES.healthy.color);
+    expect(edge?.style?.stroke).toBe(RESOURCE_STATES.healthy.color);
   });
 
   it("shows an enabled but down hypervisor as an affected connection", () => {

@@ -23,10 +23,6 @@ import {
 import type { ResourceConnectionData } from "@/app/(keep)/topology-v2/ui/map/resource-status-edge";
 import { getPortTraffic } from "@/app/(keep)/topology-v2/lib/port-traffic";
 
-// Healthy and unknown connections stay neutral so color only marks problems.
-const NEUTRAL_EDGE_COLOR = "#cbd5e1";
-const NEUTRAL_EDGE_STATES = new Set(["healthy", "unknown"]);
-
 // Protocols that say nothing beyond the drawn edge itself.
 const HIDDEN_EDGE_LABELS = new Set<string | undefined>([
   undefined,
@@ -99,9 +95,7 @@ export function getNodesAndEdgesFromTopologyData(
         const source = resourceStates.get(String(service.id))!;
         const target = resourceStates.get(String(dependencyService.id))!;
         const state = inferConnectionState(source.status, target.status);
-        const color = NEUTRAL_EDGE_STATES.has(state)
-          ? NEUTRAL_EDGE_COLOR
-          : RESOURCE_STATES[state].color;
+        const color = RESOURCE_STATES[state].color;
         const connectionData: ResourceConnectionData = {
           state,
           sourceName: source.name,

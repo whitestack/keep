@@ -44,8 +44,8 @@ export function TopologyLegend() {
             })}
           </ul>
           <p className="mt-3 border-t border-slate-200 pt-2 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            Gray connections are healthy or unknown; colored ones have an
-            affected endpoint. States reflect the last provider pull.
+            Connection colors are inferred from the connected resources. States
+            reflect the last provider pull.
           </p>
         </div>
       </details>
