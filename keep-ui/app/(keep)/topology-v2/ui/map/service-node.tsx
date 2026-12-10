@@ -130,7 +130,9 @@ export function ServiceNode({
         <div
           className={clsx(
             "h-full w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 transition-colors dark:border-slate-700 dark:bg-slate-800/30 dark:text-slate-100",
-            (selected || isPinned) && "border-tremor-brand"
+            selected && "border-tremor-brand",
+            isPinned &&
+              "border-solid border-tremor-brand ring-2 ring-tremor-brand/20"
           )}
           data-testid="hypervisor-group"
         >
@@ -160,7 +162,9 @@ export function ServiceNode({
           {...hoverProps}
           className={clsx(
             "relative flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 shadow-sm transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-600",
-            (selected || isPinned) && "border-tremor-brand"
+            selected && "border-tremor-brand",
+            isPinned &&
+              "border-tremor-brand shadow-md ring-4 ring-tremor-brand/20 hover:border-tremor-brand"
           )}
           data-testid="service-node"
         >

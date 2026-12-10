@@ -18,3 +18,17 @@
 .topology-v2-map .react-flow__edge.selected .topology-status-edge {
   stroke-width: 3;
 }
+
+/* Focus mode: while a node is pinned, everything unrelated fades out. */
+.topology-v2-map .react-flow__node,
+.topology-v2-map .react-flow__edge {
+  transition: opacity 150ms ease;
+}
+
+.topology-v2-map .topology-dimmed {
+  opacity: 0.2;
+}
+
+.topology-v2-map .react-flow__edge.topology-focused .topology-status-edge {
+  stroke-width: 2.5;
+}

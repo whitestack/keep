@@ -56,6 +56,8 @@ import { ResourceStatusEdge } from "@/app/(keep)/topology-v2/ui/map/resource-sta
 import { TopologyLegend } from "@/app/(keep)/topology-v2/ui/map/topology-legend";
 import { PinnedNodeContext } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 import { PinnedDetailsPanel } from "@/app/(keep)/topology-v2/ui/map/pinned-details-panel";
+import { getTopologyFocus } from "@/app/(keep)/topology-v2/ui/map/focus";
+import { clsx } from "clsx";
 import { useIncidents } from "@/utils/hooks/useIncidents";
 import { EdgeBase, Connection } from "@xyflow/system";
 import { AddEditNodeSidePanel } from "@/app/(keep)/topology-v2/ui/map/AddEditNodeSidePanel";
@@ -80,6 +82,9 @@ const defaultFitViewOptions: FitViewOptions = {
   padding: 0.1,
   minZoom: 0.3,
 };
+
+// Half the pinned card width plus its margin, in screen pixels.
+const PINNED_CARD_OFFSET = 210;
 
 const nodeTypes = { service: ServiceNode, application: ApplicationNode };
 const edgeTypes = { resourceStatus: ResourceStatusEdge };
@@ -281,10 +286,57 @@ export function TopologyMap({
   const pinnedService = pinnedNodeId ? getServiceById(pinnedNodeId) : undefined;
 
   const onNodeClick = useCallback((_: React.MouseEvent, node: TopologyNode) => {
-    if (node.type === "service") {
-      setPinnedNodeId(node.id);
-    }
+    if (node.type !== "service") return;
+    setPinnedNodeId(node.id);
+    // Center the node in the area left of the details card, keeping the zoom.
+    const instance = reactFlowInstanceRef.current;
+    const internal = instance?.getInternalNode(node.id);
+    if (!instance || !internal) return;
+    const { zoom } = instance.getViewport();
+    const { x, y } = internal.internals.positionAbsolute;
+    const width = internal.measured.width ?? 0;
+    const height = internal.measured.height ?? 0;
+    instance.setCenter(
+      x + width / 2 + PINNED_CARD_OFFSET / zoom,
+      y + height / 2,
+      { zoom, duration: 300 }
+    );
   }, []);
+
+  // Fade everything not connected to the pinned node.
+  const focus = useMemo(
+    () =>
+      pinnedService && pinnedNodeId
+        ? getTopologyFocus(pinnedNodeId, nodes, edges)
+        : null,
+    [pinnedService, pinnedNodeId, nodes, edges]
+  );
+  const displayedNodes = useMemo(
+    () =>
+      focus
+        ? nodes.map((n) => ({
+            ...n,
+            className: clsx(
+              n.className,
+              !focus.nodeIds.has(n.id) && "topology-dimmed"
+            ),
+          }))
+        : nodes,
+    [nodes, focus]
+  );
+  const displayedEdges = useMemo(
+    () =>
+      focus
+        ? edges.map((e) => ({
+            ...e,
+            className: clsx(
+              e.className,
+              focus.edgeIds.has(e.id) ? "topology-focused" : "topology-dimmed"
+            ),
+          }))
+        : edges,
+    [edges, focus]
+  );
 
   const closePinnedDetails = useCallback(() => setPinnedNodeId(null), []);
 
@@ -717,8 +769,8 @@ export function TopologyMap({
               />
               <ReactFlow
                 className="topology-v2-map"
-                nodes={nodes}
-                edges={edges}
+                nodes={displayedNodes}
+                edges={displayedEdges}
                 minZoom={0.1}
                 snapToGrid
                 fitView
