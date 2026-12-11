@@ -181,6 +181,30 @@ describe("physical resources", () => {
     expect(getHypervisorParents([host, legacyDp]).has("dp")).toBe(false);
   });
 
+  it("keeps the VM port -> dataplane edge inside the hypervisor", () => {
+    const port = service("port", "port", [
+      ["host", "connected_to"],
+      ["dp", "connected_to"],
+    ]);
+    const all = [...services, port];
+    const { nodeMap, edgeMap } = getNodesAndEdgesFromTopologyData(
+      all,
+      new Map(),
+      [],
+      [],
+      jest.fn()
+    );
+    const grouped = groupNodesByHypervisor(
+      Array.from(nodeMap.values()),
+      Array.from(edgeMap.values()),
+      all
+    );
+    const ids = grouped.edges.map((e) => e.id);
+    expect(ids).toContain("port->dp");
+    expect(ids).not.toContain("port->host");
+    expect(grouped.parents.get("port")).toBe("host");
+  });
+
   it("drops containment edges in both directions only", () => {
     const { nodeMap, edgeMap } = getNodesAndEdgesFromTopologyData(
       services,
