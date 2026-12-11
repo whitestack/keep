@@ -53,3 +53,7 @@
     transition: none;
   }
 }
+
+.topology-v2-map .react-flow__edge.topology-edge-clickable {
+  cursor: pointer;
+}

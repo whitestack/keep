@@ -130,6 +130,11 @@ describe("topology connections", () => {
       [],
       jest.fn()
     );
+    // Only connections with traffic are clickable.
+    expect(edgeMap.get("vm-port")?.className).toBe("topology-edge-clickable");
+    expect(
+      build(port, host).edgeMap.get("connection")?.className
+    ).toBeUndefined();
     for (const id of ["vm-port", "connection"]) {
       expect(edgeMap.get(id)?.data?.traffic).toMatchObject({
         portName: "Port 10.0.0.1",
@@ -163,7 +168,9 @@ describe("topology connections", () => {
     });
 
     const measuredNic = { ...nic, description: "Traffic RX bps: 0" };
-    const measuredEdge = build(measuredNic, switchPort).edgeMap.get("connection");
+    const measuredEdge = build(measuredNic, switchPort).edgeMap.get(
+      "connection"
+    );
     expect(measuredEdge?.data?.traffic).toMatchObject({
       portName: "enp59s0f0",
       receivedBps: 0,

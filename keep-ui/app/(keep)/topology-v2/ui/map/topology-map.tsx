@@ -56,7 +56,14 @@ import { ResourceStatusEdge } from "@/app/(keep)/topology-v2/ui/map/resource-sta
 import { TopologyLegend } from "@/app/(keep)/topology-v2/ui/map/topology-legend";
 import { PinnedNodeContext } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 import { PinnedDetailsPanel } from "@/app/(keep)/topology-v2/ui/map/pinned-details-panel";
-import { getTopologyFocus } from "@/app/(keep)/topology-v2/ui/map/focus";
+import {
+  getEdgeFocus,
+  getTopologyFocus,
+} from "@/app/(keep)/topology-v2/ui/map/focus";
+import ServiceDetailsCard from "@/app/(keep)/topology-v2/ui/map/service-detail-card";
+import { hasTrafficMeasurement } from "@/app/(keep)/topology-v2/lib/port-traffic";
+import { ConnectionDetailsCard } from "@/app/(keep)/topology-v2/ui/map/connection-detail-card";
+import type { ResourceConnectionData } from "@/app/(keep)/topology-v2/ui/map/resource-status-edge";
 import { clsx } from "clsx";
 import { useIncidents } from "@/utils/hooks/useIncidents";
 import { EdgeBase, Connection } from "@xyflow/system";
@@ -82,6 +89,19 @@ const defaultFitViewOptions: FitViewOptions = {
   padding: 0.1,
   minZoom: 0.3,
 };
+
+type TrafficConnectionData = ResourceConnectionData & {
+  traffic: NonNullable<ResourceConnectionData["traffic"]>;
+};
+type TrafficEdge = Edge<TrafficConnectionData> & {
+  data: TrafficConnectionData;
+};
+
+function hasTraffic(edge: Edge): edge is TrafficEdge {
+  return hasTrafficMeasurement(
+    (edge.data as ResourceConnectionData | undefined)?.traffic
+  );
+}
 
 // Half the pinned card width plus its margin, in screen pixels.
 const PINNED_CARD_OFFSET = 210;
@@ -158,6 +178,8 @@ export function TopologyMap({
   const [isSidePanelOpen, setIsSidePanelOpen] = useState<boolean>(false);
   // Node whose details stay pinned in the floating card on the right.
   const [pinnedNodeId, setPinnedNodeId] = useState<string | null>(null);
+  // Connection with traffic metrics pinned in the same card (exclusive with a node).
+  const [pinnedEdgeId, setPinnedEdgeId] = useState<string | null>(null);
 
   const applicationMap = useMemo(() => {
     const map = new Map<string, TopologyApplication>();
@@ -289,36 +311,77 @@ export function TopologyMap({
     | Pick<TopologyService, "incidents" | "alerts">
     | undefined;
 
+  // Looked up from the current edges so the card refreshes with the data.
+  const pinnedEdge = pinnedEdgeId
+    ? edges.find(
+        (e): e is TrafficEdge => e.id === pinnedEdgeId && hasTraffic(e)
+      )
+    : undefined;
+
   // Whether the map is shifted left to make room for the details card.
   const shiftedForCardRef = useRef(false);
 
-  const onNodeClick = useCallback((_: React.MouseEvent, node: TopologyNode) => {
-    if (node.type !== "service") return;
-    setPinnedNodeId(node.id);
-    // Center the node in the area left of the details card, keeping the zoom.
+  /** Center a flow point in the area left of the details card, keeping the zoom. */
+  const centerBesideCard = useCallback((x: number, y: number) => {
     const instance = reactFlowInstanceRef.current;
-    const internal = instance?.getInternalNode(node.id);
-    if (!instance || !internal) return;
+    if (!instance) return;
     shiftedForCardRef.current = true;
     const { zoom } = instance.getViewport();
-    const { x, y } = internal.internals.positionAbsolute;
-    const width = internal.measured.width ?? 0;
-    const height = internal.measured.height ?? 0;
-    instance.setCenter(
-      x + width / 2 + PINNED_CARD_OFFSET / zoom,
-      y + height / 2,
-      { zoom, duration: 300 }
-    );
+    instance.setCenter(x + PINNED_CARD_OFFSET / zoom, y, {
+      zoom,
+      duration: 300,
+    });
   }, []);
 
-  // Fade everything not connected to the pinned node.
-  const focus = useMemo(
-    () =>
-      pinnedService && pinnedNodeId
-        ? getTopologyFocus(pinnedNodeId, nodes, edges)
-        : null,
-    [pinnedService, pinnedNodeId, nodes, edges]
+  const getNodeCenter = useCallback((id: string) => {
+    const internal = reactFlowInstanceRef.current?.getInternalNode(id);
+    if (!internal) return undefined;
+    const { x, y } = internal.internals.positionAbsolute;
+    return {
+      x: x + (internal.measured.width ?? 0) / 2,
+      y: y + (internal.measured.height ?? 0) / 2,
+    };
+  }, []);
+
+  const pinNode = useCallback(
+    (id: string) => {
+      setPinnedEdgeId(null);
+      setPinnedNodeId(id);
+      const center = getNodeCenter(id);
+      if (center) centerBesideCard(center.x, center.y);
+    },
+    [getNodeCenter, centerBesideCard]
   );
+
+  const onNodeClick = useCallback(
+    (_: React.MouseEvent, node: TopologyNode) => {
+      if (node.type === "service") pinNode(node.id);
+    },
+    [pinNode]
+  );
+
+  // Only connections with measured traffic have details worth pinning.
+  const onEdgeClick = useCallback(
+    (_: React.MouseEvent, edge: Edge) => {
+      if (!hasTraffic(edge)) return;
+      setPinnedNodeId(null);
+      setPinnedEdgeId(edge.id);
+      const source = getNodeCenter(edge.source);
+      const target = getNodeCenter(edge.target);
+      if (source && target) {
+        centerBesideCard((source.x + target.x) / 2, (source.y + target.y) / 2);
+      }
+    },
+    [getNodeCenter, centerBesideCard]
+  );
+
+  // Fade everything not connected to the pinned node or connection.
+  const focus = useMemo(() => {
+    if (pinnedService && pinnedNodeId)
+      return getTopologyFocus(pinnedNodeId, nodes, edges);
+    if (pinnedEdge) return getEdgeFocus(pinnedEdge, nodes);
+    return null;
+  }, [pinnedService, pinnedNodeId, pinnedEdge, nodes, edges]);
   const displayedNodes = useMemo(
     () =>
       focus
@@ -348,6 +411,7 @@ export function TopologyMap({
 
   const closePinnedDetails = useCallback(() => {
     setPinnedNodeId(null);
+    setPinnedEdgeId(null);
     // Undo only the card offset, keeping any pan or zoom made meanwhile.
     const instance = reactFlowInstanceRef.current;
     if (!shiftedForCardRef.current || !instance) return;
@@ -360,13 +424,13 @@ export function TopologyMap({
   }, []);
 
   useEffect(() => {
-    if (!pinnedNodeId) return;
+    if (!pinnedNodeId && !pinnedEdgeId) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") closePinnedDetails();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pinnedNodeId, closePinnedDetails]);
+  }, [pinnedNodeId, pinnedEdgeId, closePinnedDetails]);
 
   const api = useApi();
   const edgeReconnectSuccessful = useRef(true);
@@ -801,6 +865,7 @@ export function TopologyMap({
                 onReconnectEnd={onReconnectEnd}
                 onConnect={onConnect}
                 onNodeClick={onNodeClick}
+                onEdgeClick={onEdgeClick}
                 onPaneClick={closePinnedDetails}
                 zoomOnDoubleClick={true}
                 nodeTypes={nodeTypes}
@@ -817,18 +882,29 @@ export function TopologyMap({
                 />
                 <Controls showInteractive={false} />
                 <TopologyLegend />
-                {pinnedService && (
-                  <PinnedDetailsPanel
-                    // Remount per node so the card animates in and resets.
-                    key={pinnedNodeId}
-                    service={{
-                      ...pinnedService,
-                      incidents: pinnedNodeData?.incidents,
-                      alerts: pinnedNodeData?.alerts,
-                    }}
-                    onClose={closePinnedDetails}
-                  />
-                )}
+                {pinnedService ? (
+                  // Remount per node/edge so the card animates in and resets.
+                  <PinnedDetailsPanel key={`node:${pinnedNodeId}`}>
+                    <ServiceDetailsCard
+                      service={{
+                        ...pinnedService,
+                        incidents: pinnedNodeData?.incidents,
+                        alerts: pinnedNodeData?.alerts,
+                      }}
+                      onClose={closePinnedDetails}
+                    />
+                  </PinnedDetailsPanel>
+                ) : pinnedEdge ? (
+                  <PinnedDetailsPanel key={`edge:${pinnedEdge.id}`}>
+                    <ConnectionDetailsCard
+                      data={pinnedEdge.data}
+                      sourceId={pinnedEdge.source}
+                      targetId={pinnedEdge.target}
+                      onClose={closePinnedDetails}
+                      onSelectNode={pinNode}
+                    />
+                  </PinnedDetailsPanel>
+                ) : null}
               </ReactFlow>
             </PinnedNodeContext.Provider>
           </ReactFlowProvider>

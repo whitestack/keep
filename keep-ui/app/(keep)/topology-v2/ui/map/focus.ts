@@ -28,6 +28,19 @@ export function getTopologyFocus(
     }
   }
 
+  addAncestors(nodeIds, nodes);
+  return { nodeIds, edgeIds };
+}
+
+/** While an edge is pinned: the edge, its two endpoints and their groups. */
+export function getEdgeFocus(edge: Edge, nodes: TopologyNode[]): TopologyFocus {
+  const nodeIds = new Set([edge.source, edge.target]);
+  addAncestors(nodeIds, nodes);
+  return { nodeIds, edgeIds: new Set([edge.id]) };
+}
+
+/** Keep the groups containing focused nodes visible too. */
+function addAncestors(nodeIds: Set<string>, nodes: TopologyNode[]) {
   const parentOf = new Map(
     nodes.flatMap((n) => (n.parentId ? [[n.id, n.parentId] as const] : []))
   );
@@ -38,6 +51,4 @@ export function getTopologyFocus(
       parent = parentOf.get(parent);
     }
   }
-
-  return { nodeIds, edgeIds };
 }

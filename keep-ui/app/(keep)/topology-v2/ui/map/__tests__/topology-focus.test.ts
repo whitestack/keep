@@ -1,6 +1,9 @@
 import type { Edge } from "@xyflow/react";
 import type { TopologyNode } from "@/app/(keep)/topology-v2/model";
-import { getTopologyFocus } from "@/app/(keep)/topology-v2/ui/map/focus";
+import {
+  getEdgeFocus,
+  getTopologyFocus,
+} from "@/app/(keep)/topology-v2/ui/map/focus";
 
 const node = (id: string, parentId?: string) =>
   ({
@@ -57,5 +60,11 @@ describe("topology focus", () => {
     const focus = getTopologyFocus("vm2", nodes, []);
     expect(focus.nodeIds).toEqual(new Set(["vm2", "hv1"]));
     expect(focus.edgeIds.size).toBe(0);
+  });
+
+  it("focuses a pinned edge, its endpoints and their groups", () => {
+    const focus = getEdgeFocus(edges[0], nodes);
+    expect(focus.edgeIds).toEqual(new Set(["e1"]));
+    expect(focus.nodeIds).toEqual(new Set(["vm1", "port1", "hv1"]));
   });
 });

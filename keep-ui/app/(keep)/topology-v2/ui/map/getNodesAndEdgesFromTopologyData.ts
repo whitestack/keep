@@ -21,7 +21,10 @@ import {
   RESOURCE_STATES,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
 import type { ResourceConnectionData } from "@/app/(keep)/topology-v2/ui/map/resource-status-edge";
-import { getPortTraffic } from "@/app/(keep)/topology-v2/lib/port-traffic";
+import {
+  getPortTraffic,
+  hasTrafficMeasurement,
+} from "@/app/(keep)/topology-v2/lib/port-traffic";
 
 // Protocols that say nothing beyond the drawn edge itself.
 const HIDDEN_EDGE_LABELS = new Set<string | undefined>([
@@ -107,6 +110,10 @@ export function getNodesAndEdgesFromTopologyData(
         edgeMap.set(edgeId, {
           id: edgeId.toString(),
           type: "resourceStatus",
+          // Connections with traffic open their details when clicked.
+          className: hasTrafficMeasurement(connectionData.traffic)
+            ? "topology-edge-clickable"
+            : undefined,
           source: service.id.toString(),
           target: dependencyService.id.toString(),
           label: HIDDEN_EDGE_LABELS.has(dependency.protocol)

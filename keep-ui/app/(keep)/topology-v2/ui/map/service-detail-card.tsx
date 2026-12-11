@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@tremor/react";
 import { clsx } from "clsx";
 import { TopologyService } from "@/app/(keep)/topology-v2/model/models";
@@ -24,6 +24,7 @@ import {
   getResourceStatusDescription,
   parseDescription,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
+import { DetailsSection as Section } from "@/app/(keep)/topology-v2/ui/map/details-section";
 import { ResourceStatusBadge } from "@/app/(keep)/topology-v2/ui/map/resource-status-badge";
 import { isTrafficField } from "@/app/(keep)/topology-v2/lib/port-traffic";
 import {
@@ -76,30 +77,6 @@ function ResourceIcon({ type }: { type: string }) {
         />
       )}
     </div>
-  );
-}
-
-function Section({
-  title,
-  aside,
-  children,
-}: {
-  title: string;
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="border-t border-slate-200 px-4 py-3 dark:border-slate-700">
-      <h3 className="mb-2 flex items-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        {title}
-        {aside && (
-          <span className="ml-auto font-normal normal-case tracking-normal">
-            {aside}
-          </span>
-        )}
-      </h3>
-      {children}
-    </section>
   );
 }
 
