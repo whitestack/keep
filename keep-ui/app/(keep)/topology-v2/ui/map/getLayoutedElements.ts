@@ -6,6 +6,7 @@ import {
   groupHeaderHeight,
   groupPadding,
 } from "@/app/(keep)/topology-v2/ui/map/group-layout";
+import { untangleLayout } from "@/app/(keep)/topology-v2/ui/map/untangle";
 
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
@@ -139,7 +140,7 @@ export function getLayoutedElements(nodes: TopologyNode[], edges: Edge[]) {
     ranksep: 200,
   });
 
-  const layouted = nodes.map((node): TopologyNode => {
+  const placed = nodes.map((node): TopologyNode => {
     const size = sizes.get(node.id)!;
     return {
       ...node,
@@ -150,6 +151,10 @@ export function getLayoutedElements(nodes: TopologyNode[], edges: Edge[]) {
       sourcePosition: Position.Right,
     };
   });
+
+  // Dagre lays out each hypervisor on its own: reorder nodes within their
+  // columns now that every edge, inside or across groups, is placed.
+  const layouted = untangleLayout(placed, edges);
 
   // React Flow needs parents to precede their children in the array.
   const isChild = (n: TopologyNode) => relativePositions.has(n.id);
