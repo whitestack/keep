@@ -160,14 +160,58 @@ export function getResourceStatusDescription(
   );
 }
 
+/** Logical nodes that never report a state of their own. */
+const STATELESS_CATEGORIES = new Set(["dataplane", "leaf"]);
+/** Physical cable ends: an operational NIC or switch port measures the link. */
+const PHYSICAL_LINK_CATEGORIES = new Set(["physical-interface", "switch-port"]);
+
+const STATE_PRIORITY = [
+  "critical",
+  "warning",
+  "stopped",
+  "unknown",
+  "healthy",
+] as const;
+
+/**
+ * Infer a connection's condition from its endpoints (never a measurement of
+ * the link itself, except for the physical-cable rule below).
+ *
+ * - The worst endpoint state wins (critical > warning > stopped > unknown >
+ *   healthy), so a missing state is never shown as healthy.
+ * - Endpoints that never report a state (dataplane, leaf) are ignored while
+ *   they have none, and the other endpoint decides.
+ * - On a NIC <-> switch port cable, one side being up already means carrier
+ *   on the link, so a missing state on the other side doesn't gray it out.
+ */
 export function inferConnectionState(
   source: ResourceStatus,
-  target: ResourceStatus
+  target: ResourceStatus,
+  categories: [source?: string, target?: string] = []
 ): ResourceState {
-  // These are endpoint conditions, never a measurement of the physical link.
-  return (
-    (["critical", "warning", "stopped", "unknown", "healthy"] as const).find(
-      (state) => source.state === state || target.state === state
-    ) ?? "unknown"
+  const [sourceCategory, targetCategory] = categories.map((c) =>
+    c?.trim().toLowerCase()
   );
+  const ignored = (status: ResourceStatus, category?: string) =>
+    status.state === "unknown" && STATELESS_CATEGORIES.has(category ?? "");
+  const states = [
+    ...(ignored(source, sourceCategory) ? [] : [source.state]),
+    ...(ignored(target, targetCategory) ? [] : [target.state]),
+  ];
+  if (states.length === 0) return "unknown";
+
+  const isPhysicalLink =
+    sourceCategory !== targetCategory &&
+    PHYSICAL_LINK_CATEGORIES.has(sourceCategory ?? "") &&
+    PHYSICAL_LINK_CATEGORIES.has(targetCategory ?? "");
+  if (
+    isPhysicalLink &&
+    !states.includes("critical") &&
+    states.includes("healthy") &&
+    states.includes("unknown")
+  ) {
+    return "healthy";
+  }
+
+  return STATE_PRIORITY.find((state) => states.includes(state)) ?? "unknown";
 }

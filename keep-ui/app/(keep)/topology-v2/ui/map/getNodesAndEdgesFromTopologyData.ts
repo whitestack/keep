@@ -97,7 +97,10 @@ export function getNodesAndEdgesFromTopologyData(
       if (!edgeMap.has(edgeId)) {
         const source = resourceStates.get(String(service.id))!;
         const target = resourceStates.get(String(dependencyService.id))!;
-        const state = inferConnectionState(source.status, target.status);
+        const state = inferConnectionState(source.status, target.status, [
+          service.category,
+          dependencyService.category,
+        ]);
         const color = RESOURCE_STATES[state].color;
         const connectionData: ResourceConnectionData = {
           state,

@@ -167,4 +167,93 @@ describe("inferred connection states", () => {
     expect(inferConnectionState(a, b)).toBe(result);
     expect(inferConnectionState(b, a)).toBe(result);
   });
+
+  const status = (state: ResourceState) => ({ state, label: state });
+
+  it.each<[ResourceState, ResourceState, ResourceState]>([
+    ["healthy", "healthy", "healthy"],
+    ["healthy", "unknown", "healthy"],
+    ["unknown", "healthy", "healthy"],
+    ["critical", "unknown", "critical"],
+    ["healthy", "critical", "critical"],
+    ["unknown", "unknown", "unknown"],
+    ["warning", "unknown", "warning"],
+  ])(
+    "on a NIC -> switch port cable combines %s and %s as %s",
+    (nic, switchPort, result) => {
+      const categories: [string, string] = [
+        "physical-interface",
+        "switch-port",
+      ];
+      expect(
+        inferConnectionState(status(nic), status(switchPort), categories)
+      ).toBe(result);
+      expect(
+        inferConnectionState(status(switchPort), status(nic), [
+          "switch-port",
+          "physical-interface",
+        ])
+      ).toBe(result);
+    }
+  );
+
+  it("keeps the conservative rule for other links with a missing state", () => {
+    expect(
+      inferConnectionState(status("healthy"), status("unknown"), [
+        "bond",
+        "physical-interface",
+      ])
+    ).toBe("unknown");
+    expect(
+      inferConnectionState(status("healthy"), status("unknown"), [
+        "physical-interface",
+        "physical-interface",
+      ])
+    ).toBe("unknown");
+  });
+
+  it.each([
+    ["port", "dataplane"],
+    ["dataplane", "bond"],
+    ["switch-port", "leaf"],
+  ])(
+    "lets the other endpoint decide for stateless %s -> %s",
+    (sourceCategory, targetCategory) => {
+      const stateless = sourceCategory === "dataplane" ? "source" : "target";
+      const pick = (state: ResourceState) =>
+        stateless === "source"
+          ? [status("unknown"), status(state)]
+          : [status(state), status("unknown")];
+      for (const state of ["healthy", "critical", "stopped"] as const) {
+        const [a, b] = pick(state);
+        expect(
+          inferConnectionState(a, b, [sourceCategory, targetCategory])
+        ).toBe(state);
+      }
+    }
+  );
+
+  it("stays unknown when both endpoints are stateless or the other has no state", () => {
+    expect(
+      inferConnectionState(status("unknown"), status("unknown"), [
+        "dataplane",
+        "leaf",
+      ])
+    ).toBe("unknown");
+    expect(
+      inferConnectionState(status("unknown"), status("unknown"), [
+        "port",
+        "dataplane",
+      ])
+    ).toBe("unknown");
+  });
+
+  it("uses a stateless node's own state once it reports one", () => {
+    expect(
+      inferConnectionState(status("healthy"), status("critical"), [
+        "port",
+        "dataplane",
+      ])
+    ).toBe("critical");
+  });
 });
