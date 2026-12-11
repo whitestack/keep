@@ -142,3 +142,65 @@ describe("groupNodesByHypervisor + getLayoutedElements", () => {
     );
   });
 });
+
+describe("physical resources", () => {
+  // Mirrors physical_topology.py: hypervisor -> dataplane -> bond -> NIC ->
+  // switch port -> leaf, with host-scoped nodes linked back via runs_on.
+  const host = service("host", "hypervisor", [["dp", "connected_to"]]);
+  const dp = service("dp", "dataplane", [
+    ["bond", "connected_to"],
+    ["host", "runs_on"],
+  ]);
+  const bond = service("bond", "bond", [
+    ["nic", "connected_to"],
+    ["host", "runs_on"],
+  ]);
+  const nic = service("nic", "physical-interface", [
+    ["swp", "connected_to"],
+    ["host", "runs_on"],
+  ]);
+  // Shared by every host: must stay outside even if a link points at a host.
+  const swp = service("swp", "switch-port", [
+    ["leaf", "connected_to"],
+    ["host", "runs_on"],
+  ]);
+  const leaf = service("leaf", "leaf", [["host", "runs_on"]]);
+  const services = [host, dp, bond, nic, swp, leaf];
+
+  it("nests host-scoped physical nodes and keeps switches outside", () => {
+    const parents = getHypervisorParents(services);
+    expect(parents.get("dp")).toBe("host");
+    expect(parents.get("bond")).toBe("host");
+    expect(parents.get("nic")).toBe("host");
+    expect(parents.has("swp")).toBe(false);
+    expect(parents.has("leaf")).toBe(false);
+  });
+
+  it("does not nest physical nodes without a runs_on link", () => {
+    const legacyDp = service("dp", "dataplane", [["bond", "connected_to"]]);
+    expect(getHypervisorParents([host, legacyDp]).has("dp")).toBe(false);
+  });
+
+  it("drops containment edges in both directions only", () => {
+    const { nodeMap, edgeMap } = getNodesAndEdgesFromTopologyData(
+      services,
+      new Map(),
+      [],
+      [],
+      jest.fn()
+    );
+    const grouped = groupNodesByHypervisor(
+      Array.from(nodeMap.values()),
+      Array.from(edgeMap.values()),
+      services
+    );
+    expect(grouped.edges.map((e) => e.id).sort()).toEqual([
+      "bond->nic",
+      "dp->bond",
+      "leaf->host",
+      "nic->swp",
+      "swp->host",
+      "swp->leaf",
+    ]);
+  });
+});
