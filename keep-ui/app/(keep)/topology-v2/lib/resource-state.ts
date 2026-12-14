@@ -160,8 +160,11 @@ export function getResourceStatusDescription(
   );
 }
 
-/** Logical nodes that never report a state of their own. */
-const STATELESS_CATEGORIES = new Set(["dataplane", "leaf"]);
+/**
+ * Logical nodes that report no state of their own (dataplane, leaf) or only
+ * when telemetry matches them (port channel): ignored while unknown.
+ */
+const STATELESS_CATEGORIES = new Set(["dataplane", "leaf", "port-channel"]);
 /** Physical cable ends: an operational NIC or switch port measures the link. */
 const PHYSICAL_LINK_CATEGORIES = new Set(["physical-interface", "switch-port"]);
 

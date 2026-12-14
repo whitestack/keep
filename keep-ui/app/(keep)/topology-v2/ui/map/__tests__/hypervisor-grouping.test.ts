@@ -145,7 +145,8 @@ describe("groupNodesByHypervisor + getLayoutedElements", () => {
 
 describe("physical resources", () => {
   // Mirrors physical_topology.py: hypervisor -> dataplane -> bond -> NIC ->
-  // switch port -> leaf, with host-scoped nodes linked back via runs_on.
+  // switch port -> port channel -> leaf, with host-scoped nodes linked back
+  // via runs_on.
   const host = service("host", "hypervisor", [["dp", "connected_to"]]);
   const dp = service("dp", "dataplane", [
     ["bond", "connected_to"],
@@ -161,11 +162,15 @@ describe("physical resources", () => {
   ]);
   // Shared by every host: must stay outside even if a link points at a host.
   const swp = service("swp", "switch-port", [
+    ["po", "connected_to"],
+    ["host", "runs_on"],
+  ]);
+  const po = service("po", "port-channel", [
     ["leaf", "connected_to"],
     ["host", "runs_on"],
   ]);
   const leaf = service("leaf", "leaf", [["host", "runs_on"]]);
-  const services = [host, dp, bond, nic, swp, leaf];
+  const services = [host, dp, bond, nic, swp, po, leaf];
 
   it("nests host-scoped physical nodes and keeps switches outside", () => {
     const parents = getHypervisorParents(services);
@@ -173,6 +178,7 @@ describe("physical resources", () => {
     expect(parents.get("bond")).toBe("host");
     expect(parents.get("nic")).toBe("host");
     expect(parents.has("swp")).toBe(false);
+    expect(parents.has("po")).toBe(false);
     expect(parents.has("leaf")).toBe(false);
   });
 
@@ -223,8 +229,10 @@ describe("physical resources", () => {
       "dp->bond",
       "leaf->host",
       "nic->swp",
+      "po->host",
+      "po->leaf",
       "swp->host",
-      "swp->leaf",
+      "swp->po",
     ]);
   });
 });
