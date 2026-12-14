@@ -1,5 +1,8 @@
 import type { TopologyService } from "@/app/(keep)/topology-v2/model/models";
-import { getHypervisorParents } from "@/app/(keep)/topology-v2/lib/hypervisor-grouping";
+import {
+  getHypervisorParents,
+  getSwitchParents,
+} from "@/app/(keep)/topology-v2/lib/hypervisor-grouping";
 import { getNodesAndEdgesFromTopologyData } from "@/app/(keep)/topology-v2/ui/map/getNodesAndEdgesFromTopologyData";
 import { groupNodesByHypervisor } from "@/app/(keep)/topology-v2/ui/map/groupNodesByHypervisor";
 import { getLayoutedElements } from "@/app/(keep)/topology-v2/ui/map/getLayoutedElements";
@@ -230,9 +233,76 @@ describe("physical resources", () => {
       "leaf->host",
       "nic->swp",
       "po->host",
-      "po->leaf",
       "swp->host",
       "swp->po",
     ]);
+  });
+});
+
+describe("leaf switches as containers", () => {
+  const leafA = service("leafA", "leaf");
+  const leafB = service("leafB", "leaf");
+  const poA = service("poA", "port-channel", [["leafA", "connected_to"]]);
+  const spA1 = service("spA1", "switch-port", [["poA", "connected_to"]]);
+  const spA2 = service("spA2", "switch-port", [["poA", "connected_to"]]);
+  // No port channel: straight to its leaf.
+  const spB = service("spB", "switch-port", [["leafB", "connected_to"]]);
+  // A port channel spanning two leaves (older providers): no single parent.
+  const poAB = service("poAB", "port-channel", [
+    ["leafA", "connected_to"],
+    ["leafB", "connected_to"],
+  ]);
+  const spAB = service("spAB", "switch-port", [["poAB", "connected_to"]]);
+  const host = service("host", "hypervisor");
+  const nic = service("nic", "physical-interface", [
+    ["spA1", "connected_to"],
+    ["host", "runs_on"],
+  ]);
+  const services = [leafA, leafB, poA, spA1, spA2, spB, poAB, spAB, host, nic];
+
+  it("nests port channels and switch ports in their leaf", () => {
+    const parents = getSwitchParents(services);
+    expect(parents.get("poA")).toBe("leafA");
+    expect(parents.get("spA1")).toBe("leafA");
+    expect(parents.get("spA2")).toBe("leafA");
+    expect(parents.get("spB")).toBe("leafB");
+    expect(parents.has("poAB")).toBe(false);
+    expect(parents.has("spAB")).toBe(false);
+    expect(parents.has("nic")).toBe(false);
+  });
+
+  it("keeps traffic edges and drops leaf containment edges", () => {
+    const { nodeMap, edgeMap } = getNodesAndEdgesFromTopologyData(
+      services,
+      new Map(),
+      [],
+      [],
+      jest.fn()
+    );
+    const grouped = groupNodesByHypervisor(
+      Array.from(nodeMap.values()),
+      Array.from(edgeMap.values()),
+      services
+    );
+    const byId = new Map(grouped.nodes.map((n) => [n.id, n]));
+    expect(byId.get("leafA")?.data.childCount).toBe(3);
+    expect(byId.get("leafB")?.data.childCount).toBe(1);
+    expect(byId.get("nic")?.parentId).toBe("host");
+
+    expect(grouped.edges.map((e) => e.id).sort()).toEqual([
+      "nic->spA1",
+      "poAB->leafA",
+      "poAB->leafB",
+      "spA1->poA",
+      "spA2->poA",
+      "spAB->poAB",
+    ]);
+
+    // Laid out inside their leaf, which precedes them.
+    const { nodes } = getLayoutedElements(grouped.nodes, grouped.edges);
+    const index = new Map(nodes.map((n, i) => [n.id, i]));
+    for (const id of ["poA", "spA1", "spA2"]) {
+      expect(index.get("leafA")!).toBeLessThan(index.get(id)!);
+    }
   });
 });
