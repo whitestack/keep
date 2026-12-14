@@ -4,8 +4,10 @@ import type { TopologyService } from "@/app/(keep)/topology-v2/model/models";
 export const RUNS_ON_PROTOCOL = "runs_on";
 
 /**
- * Never nested even with a runs_on link: hypervisors are the containers, and
- * switches (with their ports) are shared by several hosts.
+ * Never nested in a hypervisor even with a runs_on link: hypervisors are the
+ * containers, and switches (with their ports) are shared by several hosts.
+ * Switch ports and port channels go inside their leaf instead (see
+ * `getSwitchParents`).
  */
 const NEVER_NESTED = new Set([
   "hypervisor",
@@ -105,9 +107,56 @@ export function getHypervisorParents(
 }
 
 /**
+ * Decide which leaf switch node contains each switch-side resource.
+ *
+ * - Port channel: the leaf it links to.
+ * - Switch port: the leaf it links to, directly or through its port channel.
+ *
+ * A resource linked to more than one leaf stays top-level rather than being
+ * placed under a guessed switch.
+ *
+ * @returns map of child service id -> leaf service id
+ */
+export function getSwitchParents(
+  services: TopologyService[]
+): Map<string, string> {
+  const byId = new Map(services.map((s) => [String(s.id), s]));
+  const linked = (service: TopologyService, type: string) =>
+    service.dependencies
+      .map((d) => String(d.serviceId))
+      .filter((id) => category(byId.get(id)) === type);
+  const single = (ids: string[]) => {
+    const unique = new Set(ids);
+    return unique.size === 1 ? [...unique][0] : undefined;
+  };
+
+  const parents = new Map<string, string>();
+  for (const service of services) {
+    if (category(service) !== "port-channel") continue;
+    const leaf = single(linked(service, "leaf"));
+    if (leaf) parents.set(String(service.id), leaf);
+  }
+  for (const service of services) {
+    if (category(service) !== "switch-port") continue;
+    const viaPortChannels = linked(service, "port-channel").map((id) =>
+      parents.get(id)
+    );
+    // Its port channel is not inside a single leaf: neither is the port.
+    if (viaPortChannels.includes(undefined)) continue;
+    const leaf = single([
+      ...linked(service, "leaf"),
+      ...(viaPortChannels as string[]),
+    ]);
+    if (leaf) parents.set(String(service.id), leaf);
+  }
+  return parents;
+}
+
+/**
  * An edge between a child and its own container is redundant once the child
  * is drawn inside it, in either direction (port -connected_to-> hypervisor,
- * VM -runs_on-> hypervisor, hypervisor -connected_to-> dataplane).
+ * VM -runs_on-> hypervisor, hypervisor -connected_to-> dataplane,
+ * port channel -connected_to-> leaf).
  */
 export function isContainmentEdge(
   sourceId: string,

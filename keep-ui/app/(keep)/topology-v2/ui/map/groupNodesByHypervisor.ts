@@ -5,14 +5,16 @@ import type {
 } from "@/app/(keep)/topology-v2/model";
 import {
   getHypervisorParents,
+  getSwitchParents,
   isContainmentEdge,
 } from "@/app/(keep)/topology-v2/lib/hypervisor-grouping";
 
 /**
- * Nest VM and port nodes inside their hypervisor node (React Flow sub-flows).
+ * Nest VM, port and host physical nodes inside their hypervisor node, and
+ * switch ports and port channels inside their leaf (React Flow sub-flows).
  *
- * Sets `parentId`/`extent` on children, `childCount` on hypervisors that contain
- * something, and drops child -> own-hypervisor edges since nesting already
+ * Sets `parentId`/`extent` on children, `childCount` on containers that hold
+ * something, and drops child -> own-container edges since nesting already
  * shows that relation. Positions are left to `getLayoutedElements`.
  */
 export function groupNodesByHypervisor(
@@ -22,7 +24,7 @@ export function groupNodesByHypervisor(
 ): { nodes: TopologyNode[]; edges: Edge[]; parents: Map<string, string> } {
   const nodeIds = new Set(nodes.map((n) => n.id));
   const parents = new Map(
-    [...getHypervisorParents(services)].filter(
+    [...getHypervisorParents(services), ...getSwitchParents(services)].filter(
       ([child, parent]) => nodeIds.has(child) && nodeIds.has(parent)
     )
   );
