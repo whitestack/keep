@@ -216,6 +216,8 @@ describe("inferred connection states", () => {
     ["port", "dataplane"],
     ["dataplane", "bond"],
     ["switch-port", "leaf"],
+    ["switch-port", "port-channel"],
+    ["port-channel", "leaf"],
   ])(
     "lets the other endpoint decide for stateless %s -> %s",
     (sourceCategory, targetCategory) => {

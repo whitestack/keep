@@ -95,6 +95,7 @@ describe("resource tooltip positioning", () => {
     ["bond", "Bond"],
     ["physical-interface", "Physical interface"],
     ["switch-port", "Switch port"],
+    ["port-channel", "Port channel"],
     ["leaf", "Leaf switch"],
   ])("renders the %s icon and category in the details", async (category, label) => {
     render(

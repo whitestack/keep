@@ -7,7 +7,12 @@ export const RUNS_ON_PROTOCOL = "runs_on";
  * Never nested even with a runs_on link: hypervisors are the containers, and
  * switches (with their ports) are shared by several hosts.
  */
-const NEVER_NESTED = new Set(["hypervisor", "leaf", "switch-port"]);
+const NEVER_NESTED = new Set([
+  "hypervisor",
+  "leaf",
+  "switch-port",
+  "port-channel",
+]);
 
 const category = (service?: TopologyService) =>
   service?.category?.trim().toLowerCase();
