@@ -8,7 +8,6 @@ from sqlmodel import Session
 from keep.api.consts import KEEP_CORRELATION_ENABLED, MAINTENANCE_WINDOW_ALERT_STRATEGY
 from opentelemetry import trace
 from keep.api.core.db import (
-    add_audit,
     get_alert_by_event_id,
     get_alerts_by_status,
     get_all_presets_dtos,
@@ -211,19 +210,8 @@ class MaintenanceWindowsBl:
                         set_maintenance_windows_trace(alert, window, session)
                         logger.info("Alert %s is blocked due to the maintenance window: %s.", alert.id, window.id)
                         break
-            if not active:
-                recover_prev_alert_status(alert, session)
+            if not active and recover_prev_alert_status(alert, session):
                 fingerprints_to_check.add((alert.tenant_id, alert.fingerprint))
-                add_audit(
-                    tenant_id=alert.tenant_id,
-                    fingerprint=alert.fingerprint,
-                    user_id="system",
-                    action=ActionType.MAINTENANCE_EXPIRED,
-                    description=(
-                        f"Alert {alert.id} has recover its previous status, "
-                        f"from {alert.event.get('previous_status')} to {alert.event.get('status')}"
-                    ),
-                )
 
         for (tenant, fp) in fingerprints_to_check:
             last_alert = get_last_alert_by_fingerprint(tenant, fp, session)

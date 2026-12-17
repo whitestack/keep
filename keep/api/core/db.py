@@ -1303,10 +1303,11 @@ def _enrich_entity(
             new_enrichment_data = {**enrichment.enrichments, **enrichments}
         # SQLAlchemy doesn't support updating JSON fields, so we need to do it manually
         # https://github.com/sqlalchemy/sqlalchemy/discussions/8396#discussion-4308891
+        modified_at = datetime.now(timezone.utc).replace(tzinfo=None)
         stmt = (
             update(AlertEnrichment)
             .where(AlertEnrichment.id == enrichment.id)
-            .values(enrichments=new_enrichment_data)
+            .values(enrichments=new_enrichment_data, timestamp=modified_at)
         )
         session.execute(stmt)
         if audit_enabled:
@@ -1425,12 +1426,13 @@ def batch_enrich(
 
         # Merge per fingerprint, matching _enrich_entity pattern
         if existing_enrichments:
+            modified_at = datetime.now(timezone.utc).replace(tzinfo=None)
             for fingerprint, existing in existing_enrichments.items():
                 merged = {**existing.enrichments, **enrichments}
                 stmt = (
                     update(AlertEnrichment)
                     .where(AlertEnrichment.id == existing.id)
-                    .values(enrichments=merged)
+                    .values(enrichments=merged, timestamp=modified_at)
                 )
                 session.execute(stmt)
 
@@ -5788,6 +5790,15 @@ def set_maintenance_windows_trace(alert: Alert, maintenance_w: MaintenanceWindow
             alert.event['maintenance_windows_trace'] = [mw_id]
         flag_modified(alert, "event")
         session.add(alert)
+        add_audit(
+            alert.tenant_id,
+            alert.fingerprint,
+            "system",
+            ActionType.MAINTENANCE,
+            f"Alert {alert.id} matched maintenance window {mw_id}",
+            session=session,
+            commit=False,
+        )
         session.commit()
 
 def get_provider_logs(
@@ -5950,24 +5961,35 @@ def get_maintenance_windows_started(session: Optional[Session] = None) -> List[M
         )
         return session.exec(query).all()
 
-def recover_prev_alert_status(alert: Alert, session: Optional[Session] = None):
-    """
-    It'll restore the previous status of the alert.
-    """
+def recover_prev_alert_status(alert: Alert, session: Optional[Session] = None) -> bool:
+    """Restore and audit the previous status in the same transaction."""
+    status = alert.event.get("status")
+    previous_status = alert.event.get("previous_status")
+    if previous_status is None:
+        logger.warning("Alert %s does not have a previous status", alert.id)
+        return False
+
+    restored_event = {
+        **alert.event,
+        "status": previous_status,
+        "previous_status": status,
+    }
     with existed_or_new_session(session) as session:
-        try:
-            status = alert.event.get("status")
-            prev_status = alert.event.get("previous_status")
-            alert.event["status"] = prev_status
-            alert.event["previous_status"] = status
-        except KeyError:
-            logger.warning(f"Alert {alert.id} does not have previous status.")
-        query = (
-            update(Alert)
-            .where(Alert.id == alert.id)
-            .values(
-                event = alert.event
+        statement = update(Alert).where(Alert.id == alert.id).values(event=restored_event)
+        restored = bool(session.exec(statement).rowcount)
+        if restored:
+            description = (
+                f"Alert {alert.id} restored its previous status from {status} "
+                f"to {previous_status}"
             )
-        )
-        session.exec(query)
+            add_audit(
+                alert.tenant_id,
+                alert.fingerprint,
+                "system",
+                ActionType.MAINTENANCE_EXPIRED,
+                description,
+                session=session,
+                commit=False,
+            )
         session.commit()
+        return restored
