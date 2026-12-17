@@ -121,6 +121,14 @@ def test_default_skips_hypervisors_without_vms():
     assert "hv0" not in result and "hv2" not in result
 
 
+def test_default_returns_everything_without_hosted_vms():
+    services = [node("hv0", "hypervisor"), node("manual", "service")]
+    result = TopologiesService._filter_whitecloud_topology_services(
+        services, max_vms_per_hypervisor=3
+    )
+    assert names(result) == {"hv0", "manual"}
+
+
 def test_vm_regex_searches_every_hypervisor():
     assert hypervisors(vm_name_regex="^vm-z$") == {"hv2"}
 

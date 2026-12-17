@@ -184,8 +184,8 @@ class TopologiesService:
 
         vm_name_regex and hypervisor_name are case-insensitive regexes matched
         anywhere in the name. Without either of them, only the first hypervisor
-        (by name) that hosts VMs is kept. max_vms_per_hypervisor=None means no
-        limit.
+        (by name) that hosts VMs is kept, or everything if none does.
+        max_vms_per_hypervisor=None means no limit.
         """
 
         # Index services by database ID.
@@ -289,6 +289,9 @@ class TopologiesService:
                 for vm in vms
                 for hypervisor_id in get_vm_hypervisor_ids(vm)
             }
+            # Nothing to narrow down to: show manual or other providers' nodes.
+            if not hosts_with_vms:
+                return services
             matching_hypervisors = set(
                 sorted(
                     hosts_with_vms,
