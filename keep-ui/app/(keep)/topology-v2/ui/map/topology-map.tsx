@@ -80,10 +80,12 @@ import { downloadFileFromString } from "@/shared/lib/downloadFileFromString";
 import { PlusIcon } from "@heroicons/react/20/solid";
 import { TbTopologyRing } from "react-icons/tb";
 import { useAlerts } from "@/entities/alerts/model";
+import { TopologyFilters } from "@/app/(keep)/topology-v2/topology-filter-panel";
 import {
-  TopologyFilters,
-  TopologyFiltersValue,
-} from "@/app/(keep)/topology-v2/topology-filter-panel";
+  DEFAULT_TOPOLOGY_FILTERS,
+  type TopologyFiltersValue,
+} from "@/app/(keep)/topology-v2/lib/topology-filters";
+import { getSearchableItems } from "@/app/(keep)/topology-v2/lib/search-options";
 
 const defaultFitViewOptions: FitViewOptions = {
   padding: 0.1,
@@ -188,6 +190,17 @@ export function TopologyMap({
     });
     return map;
   }, [applications]);
+
+  // The search bar only suggests what can be focused on the map.
+  const searchableItems = useMemo(
+    () =>
+      getSearchableItems(
+        topologyData ?? [],
+        applications,
+        selectedApplicationIds
+      ),
+    [topologyData, applications, selectedApplicationIds]
+  );
 
   // State for nodes and edges
   const [nodes, setNodes] = useState<TopologyNode[]>([]);
@@ -596,7 +609,7 @@ export function TopologyMap({
     if (!application) {
       return;
     }
-    const serviceIds = application.services.map((s) => s.service);
+    const serviceIds = application.services.map((s) => s.id.toString());
     highlightNodes(serviceIds);
     fitViewToServices(serviceIds);
     setSelectedObjectId(null);
@@ -766,20 +779,13 @@ export function TopologyMap({
           <TopologySearchAutocomplete
             wrapperClassName="w-full flex-1"
             includeApplications={true}
-            providerIds={providerIds}
-            services={services}
-            environment={environment}
+            topologyServices={searchableItems.services}
+            applications={searchableItems.applications}
             placeholder="Search for a service or application"
             onSelect={handleSelectFromSearch}
           />
           <TopologyFilters
-            value={
-              filters ?? {
-                vmNameRegex: "",
-                hypervisorName: "",
-                maxVmsPerHypervisor: "",
-              }
-            }
+            value={filters ?? DEFAULT_TOPOLOGY_FILTERS}
             onApply={(nextFilters) => onFiltersChange?.(nextFilters)}
           />
 
