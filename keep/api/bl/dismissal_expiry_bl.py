@@ -207,6 +207,8 @@ class DismissalExpiryBl:
                 
                 # Update the enrichment record
                 enrichment.enrichments = new_enrichments
+                modified_at = datetime.datetime.now(datetime.UTC)
+                enrichment.timestamp = modified_at.replace(tzinfo=None)
                 session.add(enrichment)
                 
                 # Add audit trail
