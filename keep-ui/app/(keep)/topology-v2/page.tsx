@@ -3,6 +3,7 @@ import { getApplications, getTopology } from "./api";
 import { TopologyPageClient } from "./topology-client";
 import { createServerApiClient } from "@/shared/api/server";
 import { TopologyApplication, TopologyService } from "./model";
+import { DEFAULT_TOPOLOGY_FILTERS } from "./lib/topology-filters";
 import { PageSubtitle, PageTitle } from "@/shared/ui";
 
 export const metadata = {
@@ -31,6 +32,7 @@ export default async function Page(props: PageProps) {
       providerIds: searchParams.providerIds,
       services: searchParams.services,
       environment: searchParams.environment,
+      ...DEFAULT_TOPOLOGY_FILTERS,
     });
   } catch (error) {
     console.error(error);
