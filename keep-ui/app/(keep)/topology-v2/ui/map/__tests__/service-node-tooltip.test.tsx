@@ -90,6 +90,25 @@ describe("resource tooltip positioning", () => {
   afterEach(() => jest.restoreAllMocks());
 
   it.each([
+    ["dataplane", "Dataplane"],
+    ["bond", "Bond"],
+    ["physical-interface", "Physical interface"],
+    ["switch-port", "Switch port"],
+    ["leaf", "Leaf switch"],
+  ])("renders the %s icon and category in the details", async (category, label) => {
+    render(
+      <ServiceNode
+        {...props}
+        data={{ ...props.data, category, description: "LACP: Enabled" }}
+      />
+    );
+    expect(screen.getByLabelText("Resource status: Unknown")).toBeInTheDocument();
+    const icon = screen.getByRole("img", { name: label });
+    fireEvent.mouseEnter(icon.parentElement!.parentElement!.parentElement!);
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
+
+  it.each([
     [20, 300, "right"],
     [720, 300, "left"],
     [370, 20, "bottom"],

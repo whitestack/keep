@@ -29,6 +29,7 @@ from keep.functions import cyaml
 from keep.providers.base.base_provider import BaseProvider
 from keep.providers.providers_factory import ProvidersFactory
 from keep.secretmanager.secretmanagerfactory import SecretManagerFactory
+from keep.topologies.topologies_service import TopologiesService
 
 logger = logging.getLogger(__name__)
 
@@ -319,8 +320,8 @@ class ProvidersService:
         tenant_id: str,
         provider_id: str,
         session: Optional[Session] = None,
-        allow_provisioned=False,
-    ):
+        allow_provisioned: bool = False,
+    ) -> None:
         with existed_or_new_session(session) as session:
             provider_model: Provider = session.exec(
                 select(Provider).where(
@@ -339,18 +340,38 @@ class ProvidersService:
             config = secret_manager.read_secret(
                 provider_model.configuration_key, is_json=True
             )
+            extra = {"tenant_id": tenant_id, "provider_id": provider_id}
+
+            try:
+                # Acquire the provider's write lock before removing its topology.
+                session.delete(provider_model)
+                session.flush()
+                TopologiesService.delete_provider_topology(
+                    tenant_id, provider_id, session
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                logger.exception(
+                    "Failed to delete provider and its topology", extra=extra
+                )
+                raise
+
+            logger.info("Deleted provider and its topology", extra=extra)
 
             try:
                 secret_manager.delete_secret(provider_model.configuration_key)
             except Exception:
-                logger.exception("Failed to delete the provider secret")
+                logger.exception("Failed to delete the provider secret", extra=extra)
 
             if provider_model.consumer:
                 try:
                     event_subscriber = EventSubscriber.get_instance()
                     event_subscriber.remove_consumer(provider_model)
                 except Exception:
-                    logger.exception("Failed to unregister provider as a consumer")
+                    logger.exception(
+                        "Failed to unregister provider as a consumer", extra=extra
+                    )
 
             try:
                 provider = ProvidersFactory.get_provider(
@@ -361,12 +382,12 @@ class ProvidersService:
                 logger.info(
                     "Being deleted provider of type %s does not have a clean_up method",
                     provider_model.type,
+                    extra=extra,
                 )
             except Exception:
-                logger.exception(msg="Provider deleted but failed to clean up provider")
-
-            session.delete(provider_model)
-            session.commit()
+                logger.exception(
+                    "Provider deleted but failed to clean up provider", extra=extra
+                )
 
     @staticmethod
     def validate_provider_scopes(

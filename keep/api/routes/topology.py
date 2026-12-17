@@ -234,57 +234,69 @@ def pull_topology_data(
                     process_topology(
                         tenant_id, topology_data, provider.id, provider.type
                     )
-                    new_session = get_session_sync()
-                    # now we want to create the applications
-                    topology_data = TopologiesService.get_all_topology_data(
-                        tenant_id, new_session, provider_ids=[provider.id]
-                    )
-                    for app in applications_to_create:
-                        _app = TopologyApplicationDtoIn(
-                            name=app,
-                            services=[],
+                    with get_session_sync() as new_session:
+                        # now we want to create the applications
+                        topology_data = TopologiesService.get_all_topology_data(
+                            tenant_id, new_session, provider_ids=[provider.id]
                         )
-                        try:
-                            # replace service name with service id
-                            services = applications_to_create[app].get("services", [])
-                            for service in services:
-                                service_id = next(
-                                    (
-                                        s.id
-                                        for s in topology_data
-                                        if s.service == service
-                                    ),
-                                    None,
-                                )
-                                if not service_id:
-                                    raise ServiceNotFoundException(service.service)
-                                _app.services.append(
-                                    TopologyServiceDtoIn(id=service_id)
-                                )
+                        for app in applications_to_create:
+                            if not TopologiesService.lock_installed_provider(
+                                tenant_id, provider.id, new_session
+                            ):
+                                break
+                            _app = TopologyApplicationDtoIn(
+                                name=app,
+                                services=[],
+                            )
+                            try:
+                                # replace service name with service id
+                                services = applications_to_create[app].get("services", [])
+                                for service in services:
+                                    service_id = next(
+                                        (
+                                            s.id
+                                            for s in topology_data
+                                            if s.service == service
+                                        ),
+                                        None,
+                                    )
+                                    if not service_id:
+                                        raise ServiceNotFoundException(
+                                            f"Service {service} not found"
+                                        )
+                                    _app.services.append(
+                                        TopologyServiceDtoIn(id=service_id)
+                                    )
 
-                            # if the application already exists, update it
-                            existing_apps = (
-                                TopologiesService.get_applications_by_tenant_id(
-                                    tenant_id, new_session
+                                # if the application already exists, update it
+                                existing_apps = (
+                                    TopologiesService.get_applications_by_tenant_id(
+                                        tenant_id, new_session
+                                    )
                                 )
-                            )
-                            if any(a.name == app for a in existing_apps):
-                                app_id = next(
-                                    (a.id for a in existing_apps if a.name == app),
-                                    None,
+                                if any(a.name == app for a in existing_apps):
+                                    app_id = next(
+                                        (a.id for a in existing_apps if a.name == app),
+                                        None,
+                                    )
+                                    TopologiesService.update_application_by_id(
+                                        tenant_id, app_id, _app, new_session
+                                    )
+                                else:
+                                    TopologiesService.create_application_by_tenant_id(
+                                        tenant_id, _app, new_session
+                                    )
+                            except (
+                                InvalidApplicationDataException,
+                                ServiceNotFoundException,
+                            ) as e:
+                                new_session.rollback()
+                                logger.error(
+                                    "Error creating application %s: %s",
+                                    app,
+                                    e,
+                                    extra=extra,
                                 )
-                                TopologiesService.update_application_by_id(
-                                    tenant_id, app_id, _app, new_session
-                                )
-                            else:
-                                TopologiesService.create_application_by_tenant_id(
-                                    tenant_id, _app, session
-                                )
-                        except InvalidApplicationDataException as e:
-                            logger.error(
-                                f"Error creating application {app.name}: {str(e)}",
-                                extra=extra,
-                            )
 
                     logger.info("Finished processing topology data", extra=extra)
                 else:

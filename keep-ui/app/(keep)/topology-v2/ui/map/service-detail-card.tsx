@@ -25,6 +25,7 @@ import {
     isVmMetricsField,
 } from "@/app/(keep)/topology-v2/lib/vm-metrics";
 import { VmMetricsDetails } from "@/app/(keep)/topology-v2/ui/map/vm-metrics";
+import { PHYSICAL_RESOURCES } from "@/app/(keep)/topology-v2/ui/map/physical-resources";
 
 type Props = {
     service: TopologyService;
@@ -46,7 +47,8 @@ export default function ServiceDetailsCard({ service }: Props) {
     );
 
     const type = service.category?.trim().toLowerCase() || "resource";
-    const Icon = getIcon(type);
+    const physicalResource = PHYSICAL_RESOURCES.get(type);
+    const Icon = physicalResource?.icon ?? getIcon(type);
     const status = getResourceStatus(service, fields);
     const name = getResourceName(service, fields);
     const vmMetrics = getVmMetrics(service);
@@ -68,7 +70,7 @@ export default function ServiceDetailsCard({ service }: Props) {
                             {name}
                         </h2>
                         <span className="rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground">
-                            {type}
+                            {physicalResource?.label ?? type}
                         </span>
                     </div>
                 </div>
