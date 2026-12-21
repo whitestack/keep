@@ -10,11 +10,50 @@
 }
 
 .topology-v2-map .topology-status-edge {
-  stroke-width: 2;
+  stroke-width: 1.5;
   transition: stroke-width 120ms ease;
 }
 
 .topology-v2-map .react-flow__edge:hover .topology-status-edge,
 .topology-v2-map .react-flow__edge.selected .topology-status-edge {
-  stroke-width: 3.5;
+  stroke-width: 3;
+}
+
+/* Focus mode: while a node is pinned, everything unrelated fades out. */
+.topology-v2-map .react-flow__node,
+.topology-v2-map .react-flow__edge {
+  transition: opacity 150ms ease;
+}
+
+.topology-v2-map .topology-dimmed {
+  opacity: 0.2;
+}
+
+.topology-v2-map .react-flow__edge.topology-focused .topology-status-edge {
+  stroke-width: 2.5;
+}
+
+.topology-card-enter {
+  animation: topology-card-enter 180ms ease-out;
+}
+
+@keyframes topology-card-enter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topology-card-enter {
+    animation: none;
+  }
+  .topology-v2-map .react-flow__node,
+  .topology-v2-map .react-flow__edge {
+    transition: none;
+  }
+}
+
+.topology-v2-map .react-flow__edge.topology-edge-clickable {
+  cursor: pointer;
 }

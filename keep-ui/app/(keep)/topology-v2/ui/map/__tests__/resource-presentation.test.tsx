@@ -40,6 +40,53 @@ describe("resource presentation", () => {
       screen.getByLabelText("Resource status: Active")
     ).toBeInTheDocument();
     expect(screen.queryByText("VM RAM capacity bytes")).not.toBeInTheDocument();
+    // The details card shows the measured values, not only their labels.
+    expect(screen.getByText("18.6%")).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "RAM usage" })).toHaveAttribute(
+      "aria-valuenow",
+      "18.6"
+    );
+    expect(screen.getByText("5-minute average")).toBeInTheDocument();
+  });
+
+  it("labels physical WhiteCloud resources in the details card", () => {
+    render(
+      <ServiceDetailsCard
+        service={{ ...resource, category: "switch-port", display_name: "eth1" }}
+      />
+    );
+    expect(screen.getByText("Switch port")).toBeInTheDocument();
+  });
+
+  it("offers alert and incident links with counts only when pinned", () => {
+    const service = {
+      ...resource,
+      display_name: "nfs-server",
+      description: "Status: ACTIVE | Port ID: abc-123",
+      incidents: 2,
+      alerts: 0,
+    };
+    const hover = render(<ServiceDetailsCard service={service} />);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    hover.unmount();
+
+    render(<ServiceDetailsCard service={service} onClose={jest.fn()} />);
+    expect(
+      screen.getByRole("link", { name: /View incidents/ })
+    ).toHaveAttribute("href", "/incidents?services=nfs-server");
+    expect(
+      screen.getByRole("link", { name: /View incidents/ })
+    ).toHaveTextContent("2");
+    expect(screen.getByRole("link", { name: /View alerts/ })).toHaveAttribute(
+      "href",
+      `/alerts/feed?cel=${encodeURIComponent('service=="nfs-server"')}`
+    );
+    expect(
+      screen.getByRole("button", { name: "Copy Port ID" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Copy Status" })
+    ).not.toBeInTheDocument();
   });
   it("shows missing utilization without hiding known stopped VM capacity", () => {
     const vm = {

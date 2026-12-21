@@ -58,6 +58,14 @@ export function getPortTraffic(
   };
 }
 
+/** Whether a connection has at least one measured direction to show. */
+export function hasTrafficMeasurement(traffic?: PortTraffic): boolean {
+  return (
+    !!traffic &&
+    (traffic.receivedBps !== null || traffic.transmittedBps !== null)
+  );
+}
+
 export function formatBitrate(rate: number | null): string {
   if (rate === null || !Number.isFinite(rate) || rate < 0)
     return "No traffic data";
