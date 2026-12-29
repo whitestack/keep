@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { NodeProps } from "@xyflow/react";
 import type { ServiceNodeType } from "@/app/(keep)/topology-v2/model/models";
 import { ServiceNode } from "@/app/(keep)/topology-v2/ui/map/service-node";
+import { PinnedNodeContext } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 
 jest.mock("@xyflow/react", () => ({
   Handle: () => null,
@@ -94,6 +95,7 @@ describe("resource tooltip positioning", () => {
     ["bond", "Bond"],
     ["physical-interface", "Physical interface"],
     ["switch-port", "Switch port"],
+    ["port-channel", "Port channel"],
     ["leaf", "Leaf switch"],
   ])("renders the %s icon and category in the details", async (category, label) => {
     render(
@@ -103,8 +105,8 @@ describe("resource tooltip positioning", () => {
       />
     );
     expect(screen.getByLabelText("Resource status: Unknown")).toBeInTheDocument();
-    const icon = screen.getByRole("img", { name: label });
-    fireEvent.mouseEnter(icon.parentElement!.parentElement!.parentElement!);
+    expect(screen.getByRole("img", { name: label })).toBeInTheDocument();
+    fireEvent.mouseEnter(screen.getByTestId("service-node"));
     expect(await screen.findByText(label)).toBeInTheDocument();
   });
 
@@ -116,9 +118,7 @@ describe("resource tooltip positioning", () => {
   ])("chooses %s/%s -> %s using available screen space", async (x, y, side) => {
     nodeRect = rect(Number(x), Number(y), 260, 160);
     render(<ServiceNode {...props} />);
-    fireEvent.mouseEnter(
-      screen.getByTitle("test-vm").parentElement!.parentElement!
-    );
+    fireEvent.mouseEnter(screen.getByTestId("service-node"));
     await waitFor(() => {
       const popup = document.querySelector("[data-placement]");
       expect(popup).toHaveAttribute("data-placement", side);
@@ -131,7 +131,7 @@ describe("resource tooltip positioning", () => {
 
   it("repositions an open tooltip when the node moves", async () => {
     render(<ServiceNode {...props} />);
-    const node = screen.getByTitle("test-vm").parentElement!.parentElement!;
+    const node = screen.getByTestId("service-node");
     fireEvent.mouseEnter(node);
     await waitFor(() =>
       expect(document.querySelector("[data-placement]")).toHaveAttribute(
@@ -148,5 +148,43 @@ describe("resource tooltip positioning", () => {
     );
     fireEvent.mouseLeave(node);
     expect(document.querySelector("[data-placement]")).not.toBeInTheDocument();
+  });
+
+  it("shows only icon, name and status on the node itself", () => {
+    render(<ServiceNode {...props} />);
+    const node = screen.getByTestId("service-node");
+    expect(node).toHaveTextContent(/^test-vm$/);
+    expect(screen.getByLabelText(/Resource status:/)).toBeInTheDocument();
+    expect(document.querySelector("[data-placement]")).not.toBeInTheDocument();
+  });
+
+  it("does not open the hover tooltip for the pinned node", () => {
+    render(
+      <PinnedNodeContext.Provider value="vm-id">
+        <ServiceNode {...props} />
+      </PinnedNodeContext.Provider>
+    );
+    fireEvent.mouseEnter(screen.getByTestId("service-node"));
+    expect(document.querySelector("[data-placement]")).not.toBeInTheDocument();
+  });
+
+  it("hovers a compact summary instead of the full details card", async () => {
+    render(<ServiceNode {...props} />);
+    fireEvent.mouseEnter(screen.getByTestId("service-node"));
+    await waitFor(() =>
+      expect(screen.getByText("Click for details")).toBeInTheDocument()
+    );
+    expect(screen.queryByText("Resource details")).not.toBeInTheDocument();
+  });
+
+  it("shows incident counts as a small numeric badge", () => {
+    render(
+      <ServiceNode
+        {...props}
+        data={{ ...props.data, incidents: 2, alerts: 7 }}
+      />
+    );
+    const badge = screen.getByRole("button", { name: "2 incidents" });
+    expect(badge).toHaveTextContent(/^2$/);
   });
 });

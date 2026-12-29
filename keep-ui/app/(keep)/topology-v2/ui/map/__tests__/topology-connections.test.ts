@@ -57,7 +57,7 @@ describe("topology connections", () => {
       id: "connection",
       source: "port",
       target: "host",
-      label: "connected_to",
+      label: "",
       type: "resourceStatus",
       data: {
         state: "healthy",
@@ -66,6 +66,7 @@ describe("topology connections", () => {
       },
     });
     expect(edge?.ariaLabel).toContain("Inferred condition");
+    expect(edge?.style?.stroke).toBe(RESOURCE_STATES.healthy.color);
   });
 
   it("shows an enabled but down hypervisor as an affected connection", () => {
@@ -87,12 +88,17 @@ describe("topology connections", () => {
     expect(edge?.style?.strokeDasharray).toBeTruthy();
   });
 
-  it("keeps empty protocol labels and omits edges to absent resources", () => {
+  it("hides unknown/connected_to labels, keeps others, and omits edges to absent resources", () => {
     const noProtocol = {
       ...port,
       dependencies: [{ ...port.dependencies[0], protocol: "unknown" }],
     };
     expect(build(noProtocol, host).edgeMap.get("connection")?.label).toBe("");
+    const http = {
+      ...port,
+      dependencies: [{ ...port.dependencies[0], protocol: "http" }],
+    };
+    expect(build(http, host).edgeMap.get("connection")?.label).toBe("http");
     expect(build(port).edgeMap.size).toBe(0);
   });
 
@@ -124,6 +130,11 @@ describe("topology connections", () => {
       [],
       jest.fn()
     );
+    // Only connections with traffic are clickable.
+    expect(edgeMap.get("vm-port")?.className).toBe("topology-edge-clickable");
+    expect(
+      build(port, host).edgeMap.get("connection")?.className
+    ).toBeUndefined();
     for (const id of ["vm-port", "connection"]) {
       expect(edgeMap.get(id)?.data?.traffic).toMatchObject({
         portName: "Port 10.0.0.1",
@@ -157,7 +168,9 @@ describe("topology connections", () => {
     });
 
     const measuredNic = { ...nic, description: "Traffic RX bps: 0" };
-    const measuredEdge = build(measuredNic, switchPort).edgeMap.get("connection");
+    const measuredEdge = build(measuredNic, switchPort).edgeMap.get(
+      "connection"
+    );
     expect(measuredEdge?.data?.traffic).toMatchObject({
       portName: "enp59s0f0",
       receivedBps: 0,

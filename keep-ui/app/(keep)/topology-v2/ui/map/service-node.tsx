@@ -10,26 +10,36 @@ import {
 } from "@floating-ui/react";
 import { useRouter } from "next/navigation";
 import { ServiceNodeType } from "@/app/(keep)/topology-v2/model/models";
-import { Badge } from "@tremor/react";
-import { getColorForUUID } from "@/app/(keep)/topology-v2/lib/badge-colors";
 import { clsx } from "clsx";
 import { DynamicImageProviderIcon } from "@/components/ui";
-import ServiceDetailsCard from "@/app/(keep)/topology-v2/ui/map/service-detail-card";
+import { ResourceHoverCard } from "@/app/(keep)/topology-v2/ui/map/resource-hover-card";
 import {
   getResourceName,
   getResourceStatus,
   getResourceStatusDescription,
+  RESOURCE_STATES,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
-import { ResourceStatusBadge } from "@/app/(keep)/topology-v2/ui/map/resource-status-badge";
-import { getVmMetrics } from "@/app/(keep)/topology-v2/lib/vm-metrics";
-import { VmMetricsSummary } from "@/app/(keep)/topology-v2/ui/map/vm-metrics";
+import { groupHeaderHeight } from "@/app/(keep)/topology-v2/ui/map/group-layout";
+import {
+  getAlertsHref,
+  getIncidentsHref,
+  getServiceIdentifier,
+} from "@/app/(keep)/topology-v2/lib/resource-links";
+import { usePinnedNodeId } from "@/app/(keep)/topology-v2/ui/map/pinned-node-context";
 import { PHYSICAL_RESOURCES } from "@/app/(keep)/topology-v2/ui/map/physical-resources";
 
 const THRESHOLD = 5;
 
-export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
+export function ServiceNode({
+  id,
+  data,
+  selected,
+}: NodeProps<ServiceNodeType>) {
   const router = useRouter();
-  const [showDetails, setShowDetails] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  // The pinned side card already shows this node's details.
+  const isPinned = usePinnedNodeId() === id;
+  const showDetails = hovered && !isPinned;
   const { refs, floatingStyles, placement, isPositioned } = useFloating({
     open: showDetails,
     strategy: "fixed",
@@ -47,105 +57,145 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
   const physicalResource = PHYSICAL_RESOURCES.get(category ?? "");
   const PhysicalIcon = physicalResource?.icon;
   const categoryLabel = physicalResource?.label ?? category;
-  const vmMetrics = getVmMetrics(data);
-  const serviceIdentifier = data.display_name?.trim() || data.service;
+  const serviceIdentifier = getServiceIdentifier(data);
 
   const handleIncidentClick = () => {
-    router.push(`/incidents?services=${encodeURIComponent(serviceIdentifier)}`);
+    router.push(getIncidentsHref(serviceIdentifier));
   };
 
   const handleAlertClick = () => {
-    const cel = `service==${JSON.stringify(serviceIdentifier)}`;
-    router.push(`/alerts/feed?cel=${encodeURIComponent(cel)}`);
+    router.push(getAlertsHref(serviceIdentifier));
   };
 
   const incidentsCount = data.incidents ?? 0;
   const alertsCount = data.alerts ?? 0;
-  const badgeColor =
-    incidentsCount < THRESHOLD ? "bg-orange-500" : "bg-red-500";
+  const childCount = data.childCount ?? 0;
+  const isGroup = childCount > 0;
+  // For groups only the header shows details, so hovering nested nodes doesn't.
+  const hoverProps = {
+    ref: refs.setReference,
+    onMouseEnter: () => setHovered(true),
+    onMouseLeave: () => setHovered(false),
+  };
+
+  // A small numeric badge; the hover card spells out the counts.
+  const countBadge =
+    incidentsCount > 0 || alertsCount > 0 ? (
+      <button
+        type="button"
+        className={clsx(
+          "absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white shadow-sm ring-2 ring-white dark:ring-slate-900",
+          incidentsCount > 0
+            ? incidentsCount < THRESHOLD
+              ? "bg-orange-500"
+              : "bg-red-500"
+            : "bg-slate-400"
+        )}
+        onClick={incidentsCount > 0 ? handleIncidentClick : handleAlertClick}
+        aria-label={
+          incidentsCount > 0
+            ? `${incidentsCount} ${incidentsCount === 1 ? "incident" : "incidents"}`
+            : `${alertsCount} ${alertsCount === 1 ? "alert" : "alerts"}`
+        }
+      >
+        {incidentsCount > 0 ? incidentsCount : alertsCount}
+      </button>
+    ) : null;
+
+  const statusDot = (
+    <span
+      className="h-2.5 w-2.5 shrink-0 rounded-full"
+      style={{ backgroundColor: RESOURCE_STATES[status.state].color }}
+      role="img"
+      aria-label={`Resource status: ${status.label}`}
+      title={getResourceStatusDescription(data)}
+    />
+  );
+
+  const categoryIcon = (size: number, boxClassName: string) =>
+    category && (
+      <div
+        className={clsx(
+          "flex shrink-0 items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-800",
+          boxClassName
+        )}
+        title={categoryLabel}
+      >
+        {PhysicalIcon ? (
+          <PhysicalIcon
+            className="text-slate-600 dark:text-slate-300"
+            style={{ width: size, height: size }}
+            role="img"
+            aria-label={categoryLabel}
+          />
+        ) : (
+          <DynamicImageProviderIcon
+            className="block object-contain"
+            alt={category}
+            height={size}
+            width={size}
+            title={category}
+            src={`/icons/${category}-icon.svg`}
+          />
+        )}
+      </div>
+    );
 
   return (
     <>
-      <div
-        ref={refs.setReference}
-        className={clsx(
-          "flex h-full w-full flex-col gap-2 bg-white p-3 border-2 border-gray-200 rounded-xl shadow-lg relative transition-colors dark:bg-slate-900 dark:text-slate-100",
-          selected && "border-tremor-brand"
-        )}
-        onMouseEnter={() => setShowDetails(true)}
-        onMouseLeave={() => setShowDetails(false)}
-      >
-        <div className="flex items-center gap-3">
+      {isGroup ? (
+        <div
+          className={clsx(
+            "h-full w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 transition-colors dark:border-slate-700 dark:bg-slate-800/30 dark:text-slate-100",
+            selected && "border-tremor-brand",
+            isPinned &&
+              "border-solid border-tremor-brand ring-2 ring-tremor-brand/20"
+          )}
+          data-testid="hypervisor-group"
+        >
+          <div
+            {...hoverProps}
+            className="relative flex cursor-pointer items-center gap-3 rounded-t-2xl border-b border-slate-200/70 bg-white/80 px-4 dark:border-slate-700 dark:bg-slate-900/80"
+            style={{ height: groupHeaderHeight }}
+          >
+            {categoryIcon(24, "h-9 w-9")}
+            <div className="min-w-0 flex-1">
+              <strong
+                className="block truncate text-base font-semibold leading-tight"
+                title={name}
+              >
+                {name}
+              </strong>
+              <span className="text-xs text-slate-400">
+                {childCount} {childCount === 1 ? "resource" : "resources"}
+              </span>
+            </div>
+            {statusDot}
+            {countBadge}
+          </div>
+        </div>
+      ) : (
+        <div
+          {...hoverProps}
+          className={clsx(
+            "relative flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 shadow-sm transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-600",
+            selected && "border-tremor-brand",
+            isPinned &&
+              "border-tremor-brand shadow-md ring-4 ring-tremor-brand/20 hover:border-tremor-brand"
+          )}
+          data-testid="service-node"
+        >
+          {categoryIcon(24, "h-9 w-9")}
           <strong
-            className="min-w-0 flex-1 break-words text-base font-semibold leading-tight line-clamp-2"
+            className="min-w-0 flex-1 break-words text-sm font-medium leading-tight line-clamp-2"
             title={name}
           >
             {name}
           </strong>
-
-          {category && (
-            <div
-              className={`
-                flex h-11 w-11 shrink-0
-                items-center justify-center
-                rounded-lg bg-slate-100
-                ring-1 ring-inset ring-gray-200
-                dark:bg-blue-500/10 dark:ring-gray-700
-              `}
-              title={categoryLabel}
-            >
-              {PhysicalIcon ? (
-                <PhysicalIcon
-                  className="h-7 w-7"
-                  role="img"
-                  aria-label={categoryLabel}
-                />
-              ) : (
-                <DynamicImageProviderIcon
-                  className="block object-contain"
-                  alt={category}
-                  height={28}
-                  width={28}
-                  title={category}
-                  src={`/icons/${category}-icon.svg`}
-                />
-              )}
-            </div>
-          )}
+          {statusDot}
+          {countBadge}
         </div>
-        <ResourceStatusBadge
-          status={status}
-          title={getResourceStatusDescription(data)}
-        />
-        {vmMetrics && <VmMetricsSummary metrics={vmMetrics} />}
-        {incidentsCount > 0 ? (
-          <span
-            className={`absolute top-[-17px] right-[-20px] mt-2 mr-2 px-2 py-1 text-white text-[7px] leading-[7px] font-bold rounded-full ${badgeColor} hover:cursor-pointer`}
-            onClick={handleIncidentClick}
-          >
-            {incidentsCount} {incidentsCount === 1 ? "incident" : "incidents"}
-          </span>
-        ) : alertsCount > 0 ? (
-          <span
-            className={`absolute top-[-17px] right-[-20px] mt-2 mr-2 px-2 py-1 text-white text-[7px] leading-[7px] font-bold rounded-full ${badgeColor} hover:cursor-pointer`}
-            onClick={handleAlertClick}
-          >
-            {alertsCount} {alertsCount === 1 ? "alert" : "alerts"}
-          </span>
-        ) : (
-          <></>
-        )}
-        <div className="flex flex-wrap gap-1">
-          {data?.applications?.map((app) => {
-            const color = getColorForUUID(app.id);
-            return (
-              <Badge key={app.id} color={color}>
-                {app.name}
-              </Badge>
-            );
-          })}
-        </div>
-      </div>
+      )}
 
       {showDetails && (
         <FloatingPortal>
@@ -158,7 +208,7 @@ export function ServiceNode({ data, selected }: NodeProps<ServiceNodeType>) {
             }}
             data-placement={placement}
           >
-            <ServiceDetailsCard service={data} />
+            <ResourceHoverCard service={data} />
           </div>
         </FloatingPortal>
       )}

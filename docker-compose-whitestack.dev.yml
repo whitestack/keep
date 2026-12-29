@@ -8,6 +8,8 @@ services:
       - NEXTAUTH_SECRET=whitemon
       - API_URL=http://keep.whitemon.whitestack.com/v2
       - SENTRY_DISABLED=true
+    ports:
+      - "3000:3000"
       
     build:
       dockerfile: docker/Dockerfile.dev.ui

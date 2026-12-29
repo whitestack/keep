@@ -16,7 +16,10 @@ import { TopologyApplication, TopologyService } from "./model";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useApi } from "@/shared/lib/hooks/useApi";
 import { toast } from "react-toastify";
-import { TopologyFiltersValue } from "./topology-filter-panel";
+import {
+  DEFAULT_TOPOLOGY_FILTERS,
+  type TopologyFiltersValue,
+} from "./lib/topology-filters";
 import { getTopology, pullTopology } from "./api";
 
 
@@ -32,11 +35,7 @@ export function TopologyPageClient({
   const api = useApi();
 
   const [topologyFilters, setTopologyFilters] =
-    useState<TopologyFiltersValue>({
-      vmNameRegex: "",
-      hypervisorName: "",
-      maxVmsPerHypervisor: "",
-    });
+    useState<TopologyFiltersValue>(DEFAULT_TOPOLOGY_FILTERS);
 
 
   const handleFiltersChange = async (filters: TopologyFiltersValue) => {

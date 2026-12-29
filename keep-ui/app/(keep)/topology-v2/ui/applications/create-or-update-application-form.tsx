@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import {
   TopologyApplication,
   TopologyServiceMinimal,
+  useTopology,
 } from "@/app/(keep)/topology/model";
 import { Icon } from "@tremor/react";
 import { XMarkIcon } from "@heroicons/react/24/solid";
@@ -42,6 +43,8 @@ export function CreateOrUpdateApplicationForm({
   onCancel,
   onDelete,
 }: CreatOrUpdateApplicationFormProps) {
+  // Unfiltered on purpose: an application can include any service.
+  const { topologyData } = useTopology();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [applicationName, setApplicationName] = useState(
@@ -212,6 +215,7 @@ export function CreateOrUpdateApplicationForm({
           <TopologySearchAutocomplete
             placeholder="Search services by name or id"
             includeApplications={false}
+            topologyServices={topologyData}
             excludeServiceIds={selectedServices.map((s) => s.service)}
             onSelect={({ value }: { value: TopologyServiceMinimal }) => {
               setSelectedServices([...selectedServices, value]);

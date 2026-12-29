@@ -1,11 +1,10 @@
 import { useMemo } from "react";
 import {
-  useTopology,
-  useTopologyApplications,
+  TopologyService,
   TopologyServiceMinimal,
   TopologyApplication,
   TopologyApplicationMinimal,
-} from "@/app/(keep)/topology/model";
+} from "@/app/(keep)/topology-v2/model";
 import { AutocompleteInput } from "@/components/ui";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/solid";
 import { getResourceName } from "@/app/(keep)/topology-v2/lib/resource-state";
@@ -15,10 +14,9 @@ import {
 } from "@/components/ui/AutocompleteInput";
 
 type BaseProps = {
+  /** Services to suggest; the caller decides the scope. */
+  topologyServices?: TopologyService[];
   excludeServiceIds?: string[];
-  providerIds?: string[];
-  services?: string[];
-  environment?: string;
 };
 
 type WithApplications = BaseProps &
@@ -27,29 +25,28 @@ type WithApplications = BaseProps &
     "options" | "getId"
   > & {
     includeApplications: true;
+    applications: TopologyApplication[];
   };
 
 type WithoutApplications = BaseProps &
   Omit<AutocompleteInputProps<TopologyServiceMinimal>, "options" | "getId"> & {
     includeApplications: false;
+    applications?: undefined;
   };
 
 type TopologySearchAutocompleteProps = WithApplications | WithoutApplications;
 
 export function TopologySearchAutocomplete({
   includeApplications,
+  topologyServices,
+  applications,
   excludeServiceIds,
-  providerIds,
-  services,
-  environment,
   onSelect,
   ...props
 }: Omit<TopologySearchAutocompleteProps, "options">) {
-  const { topologyData } = useTopology({ providerIds, services, environment });
-  const { applications } = useTopologyApplications();
   const searchOptions = useMemo(() => {
     const serviceOptions =
-      topologyData
+      topologyServices
         ?.filter(
           (service) =>
             service.service && !excludeServiceIds?.includes(service.service)
@@ -65,12 +62,12 @@ export function TopologySearchAutocomplete({
     if (!includeApplications) {
       return serviceOptions;
     }
-    const applicationOptions = applications.map((application) => ({
+    const applicationOptions = (applications ?? []).map((application) => ({
       label: application.name,
       value: application,
     }));
     return [...serviceOptions, ...applicationOptions];
-  }, [topologyData, includeApplications, applications, excludeServiceIds]);
+  }, [topologyServices, includeApplications, applications, excludeServiceIds]);
 
   if (includeApplications) {
     return (

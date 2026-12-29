@@ -4,6 +4,7 @@ import logging
 from typing import List, Optional
 from uuid import UUID
 
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import and_, delete, exists, or_, update
 from sqlalchemy.orm import joinedload, selectinload
@@ -162,15 +163,30 @@ class TopologiesService:
             .execution_options(synchronize_session=False)
         )
 
-    
+    @staticmethod
+    def _compile_name_regex(pattern: str, field: str) -> re.Pattern[str]:
+        try:
+            return re.compile(pattern, re.IGNORECASE)
+        except re.error as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid {field} name regex: {exc}",
+            ) from exc
+
     @staticmethod
     def _filter_whitecloud_topology_services(
         services: list[TopologyService],
         vm_name_regex: Optional[str] = None,
         hypervisor_name: Optional[str] = None,
-        max_vms_per_hypervisor: Optional[int] = 3,
+        max_vms_per_hypervisor: Optional[int] = None,
     ) -> list[TopologyService]:
-        """Filter VMs and preserve their recursively connected dependencies."""
+        """Filter VMs and preserve their recursively connected dependencies.
+
+        vm_name_regex and hypervisor_name are case-insensitive regexes matched
+        anywhere in the name. Without either of them, only the first hypervisor
+        (by name) that hosts VMs is kept, or everything if none does.
+        max_vms_per_hypervisor=None means no limit.
+        """
 
         # Index services by database ID.
         services_by_id = {
@@ -196,52 +212,104 @@ class TopologiesService:
         ]
 
         if vm_name_regex:
-            try:
-                vm_pattern = re.compile(vm_name_regex, re.IGNORECASE)
-            except re.error as exc:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"Invalid VM name regex: {exc}",
-                ) from exc
-
+            vm_pattern = TopologiesService._compile_name_regex(vm_name_regex, "VM")
             vms = [
                 vm for vm in vms
                 if vm_pattern.search(vm.display_name)
             ]
 
-        # If a hypervisor was specified, restrict the VMs to that hypervisor.
-        if hypervisor_name:
-            matching_hypervisors = {
-                service.id
-                for service in services
-                if service.category == "hypervisor"
-                and hypervisor_name.casefold() in service.display_name.casefold()
-                and service.id is not None
-            }
+        hypervisor_ids = {
+            service.id
+            for service in services
+            if service.category == "hypervisor" and service.id is not None
+        }
 
-            # Find ports connected to the matching hypervisors.
-            matching_port_ids = {
-                service.id
-                for service in services
-                if service.category == "port"
-                and service.id is not None
-                and any(
-                    dependency.depends_on_service_id in matching_hypervisors
-                    for dependency in service.dependencies
+        # Map each port to the hypervisors it is bound to (port -> hypervisor).
+        port_hypervisors: dict[int, set[int]] = {}
+        for service in services:
+            if service.category != "port" or service.id is None:
+                continue
+            for dependency in service.dependencies:
+                if dependency.depends_on_service_id in hypervisor_ids:
+                    port_hypervisors.setdefault(service.id, set()).add(
+                        dependency.depends_on_service_id
+                    )
+
+        # Physical resources of each host (dataplane, bond, NIC, switch port...)
+        # only point *to* the hypervisor via runs_on, so an outgoing walk from
+        # the VMs never reaches them. VMs and ports are left out on purpose:
+        # they are selected by the VM criteria above.
+        host_resources: dict[int, list[int]] = {}
+        for service in services:
+            if service.id is None or service.category in ("instance", "port"):
+                continue
+            for dependency in service.dependencies:
+                if (
+                    dependency.protocol == "runs_on"
+                    and dependency.depends_on_service_id in hypervisor_ids
+                ):
+                    host_resources.setdefault(
+                        dependency.depends_on_service_id, []
+                    ).append(service.id)
+
+        def get_vm_hypervisor_ids(vm: TopologyService) -> set[int]:
+            """Explicit VM -runs_on-> hypervisor link first, else via its ports."""
+            runs_on = {
+                dependency.depends_on_service_id
+                for dependency in vm.dependencies
+                if dependency.protocol == "runs_on"
+                and dependency.depends_on_service_id in hypervisor_ids
+            }
+            if runs_on:
+                return runs_on
+            via_ports: set[int] = set()
+            for dependency in vm.dependencies:
+                via_ports |= port_hypervisors.get(
+                    dependency.depends_on_service_id, set()
+                )
+            return via_ports
+
+        # Restrict the VMs to the requested hypervisors or, when no name was
+        # given at all, to the first one so the default view stays small.
+        matching_hypervisors: Optional[set[int]] = None
+        if hypervisor_name:
+            hypervisor_pattern = TopologiesService._compile_name_regex(
+                hypervisor_name, "hypervisor"
+            )
+            matching_hypervisors = {
+                hypervisor_id
+                for hypervisor_id in hypervisor_ids
+                if hypervisor_pattern.search(
+                    services_by_id[hypervisor_id].display_name
                 )
             }
+        elif not vm_name_regex:
+            hosts_with_vms = {
+                hypervisor_id
+                for vm in vms
+                for hypervisor_id in get_vm_hypervisor_ids(vm)
+            }
+            # Nothing to narrow down to: show manual or other providers' nodes.
+            if not hosts_with_vms:
+                return services
+            matching_hypervisors = set(
+                sorted(
+                    hosts_with_vms,
+                    key=lambda hypervisor_id: (
+                        services_by_id[hypervisor_id].display_name.casefold(),
+                        hypervisor_id,
+                    ),
+                )[:1]
+            )
 
-            # Keep VMs connected to those ports.
+        if matching_hypervisors is not None:
             vms = [
                 vm
                 for vm in vms
-                if any(
-                    dependency.depends_on_service_id in matching_port_ids
-                    for dependency in vm.dependencies
-                )
+                if get_vm_hypervisor_ids(vm) & matching_hypervisors
             ]
+
         # Apply a deterministic per-hypervisor limit.
-        
         if max_vms_per_hypervisor is not None:
             if max_vms_per_hypervisor < 1:
                 raise HTTPException(
@@ -249,36 +317,11 @@ class TopologiesService:
                     detail="max_vms_per_hypervisor must be at least 1",
                 )
 
-            # Map each hypervisor to its directly connected ports.
-            ports_by_hypervisor: dict[int, set[int]] = {}
-
-            for service in services:
-                if service.category != "port" or service.id is None:
-                    continue
-
-                for dependency in service.dependencies:
-                    hypervisor_id = dependency.depends_on_service_id
-                    target = services_by_id.get(hypervisor_id)
-
-                    if target and target.category == "hypervisor":
-                        ports_by_hypervisor.setdefault(
-                            hypervisor_id, set()
-                        ).add(service.id)
-
-            # Map each hypervisor to its connected VMs through their ports.
             vms_by_hypervisor: dict[int, list[TopologyService]] = {}
 
             for vm in vms:
-                vm_port_ids = {
-                    dependency.depends_on_service_id
-                    for dependency in vm.dependencies
-                }
-
-                for hypervisor_id, port_ids in ports_by_hypervisor.items():
-                    if vm_port_ids & port_ids:
-                        vms_by_hypervisor.setdefault(
-                            hypervisor_id, []
-                        ).append(vm)
+                for hypervisor_id in get_vm_hypervisor_ids(vm):
+                    vms_by_hypervisor.setdefault(hypervisor_id, []).append(vm)
 
             # Apply the limit independently to each hypervisor.
             selected_vms: list[TopologyService] = []
@@ -296,16 +339,20 @@ class TopologiesService:
 
             vms = selected_vms
 
-        # No VM/hypervisor criteria means there is nothing to filter here.
-        if (
-            not vm_name_regex
-            and not hypervisor_name
-            and max_vms_per_hypervisor is None
-        ):
-            return services
+        # Keep each selected VM and recursively follow its outgoing dependencies
+        # (VM -> port -> hypervisor -> ...), plus the physical resources of every
+        # hypervisor reached (hypervisor <-runs_on- dataplane -> bond -> NIC -> ...).
+        # Shared nodes (e.g. a leaf switch) can link to several hypervisors, so
+        # the walk must not enter the ones that were not selected.
+        allowed_hypervisors = {
+            hypervisor_id
+            for vm in vms
+            for hypervisor_id in get_vm_hypervisor_ids(vm)
+        }
+        if matching_hypervisors is not None:
+            allowed_hypervisors &= matching_hypervisors
+        excluded_hypervisors = hypervisor_ids - allowed_hypervisors
 
-        # Keep each selected VM and recursively follow its outgoing dependencies:
-        # VM -> port -> OVS -> interface -> ...
         included_ids: set[int] = set()
         pending = [
             vm.id for vm in vms
@@ -315,7 +362,7 @@ class TopologiesService:
         while pending:
             service_id = pending.pop()
 
-            if service_id in included_ids:
+            if service_id in included_ids or service_id in excluded_hypervisors:
                 continue
 
             service = services_by_id.get(service_id)
@@ -328,6 +375,12 @@ class TopologiesService:
                 dependency_id = dependency.depends_on_service_id
                 if dependency_id in services_by_id and dependency_id not in included_ids:
                     pending.append(dependency_id)
+
+            pending.extend(
+                resource_id
+                for resource_id in host_resources.get(service_id, [])
+                if resource_id not in included_ids
+            )
 
         return [
             service for service in services
@@ -420,15 +473,12 @@ class TopologiesService:
             tenant_id, session, provider_ids, services, environment
         )
 
-        has_topology_filter = bool(vm_name_regex or hypervisor_name or max_vms_per_hypervisor is not None)
-
-        if has_topology_filter:
-            topology_services = TopologiesService._filter_whitecloud_topology_services(
-                topology_services,
-                vm_name_regex=vm_name_regex,
-                hypervisor_name=hypervisor_name,
-                max_vms_per_hypervisor=max_vms_per_hypervisor,
-            )
+        topology_services = TopologiesService._filter_whitecloud_topology_services(
+            topology_services,
+            vm_name_regex=vm_name_regex,
+            hypervisor_name=hypervisor_name,
+            max_vms_per_hypervisor=max_vms_per_hypervisor,
+        )
 
         # Fetch application IDs for all services in a single query.
         service_ids = [
@@ -448,9 +498,7 @@ class TopologiesService:
                 application_ids=service_to_app_ids.get(service.id, []),
             )
             for service in topology_services
-            if service.dependencies
-            or include_empty_deps
-            or has_topology_filter
+            if service.dependencies or include_empty_deps
         ]
 
     @staticmethod

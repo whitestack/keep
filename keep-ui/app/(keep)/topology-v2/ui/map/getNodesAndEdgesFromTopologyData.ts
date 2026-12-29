@@ -21,7 +21,17 @@ import {
   RESOURCE_STATES,
 } from "@/app/(keep)/topology-v2/lib/resource-state";
 import type { ResourceConnectionData } from "@/app/(keep)/topology-v2/ui/map/resource-status-edge";
-import { getPortTraffic } from "@/app/(keep)/topology-v2/lib/port-traffic";
+import {
+  getPortTraffic,
+  hasTrafficMeasurement,
+} from "@/app/(keep)/topology-v2/lib/port-traffic";
+
+// Protocols that say nothing beyond the drawn edge itself.
+const HIDDEN_EDGE_LABELS = new Set<string | undefined>([
+  undefined,
+  "unknown",
+  "connected_to",
+]);
 
 export function getNodesAndEdgesFromTopologyData(
   topologyData: TopologyService[],
@@ -87,7 +97,10 @@ export function getNodesAndEdgesFromTopologyData(
       if (!edgeMap.has(edgeId)) {
         const source = resourceStates.get(String(service.id))!;
         const target = resourceStates.get(String(dependencyService.id))!;
-        const state = inferConnectionState(source.status, target.status);
+        const state = inferConnectionState(source.status, target.status, [
+          service.category,
+          dependencyService.category,
+        ]);
         const color = RESOURCE_STATES[state].color;
         const connectionData: ResourceConnectionData = {
           state,
@@ -100,9 +113,15 @@ export function getNodesAndEdgesFromTopologyData(
         edgeMap.set(edgeId, {
           id: edgeId.toString(),
           type: "resourceStatus",
+          // Connections with traffic open their details when clicked.
+          className: hasTrafficMeasurement(connectionData.traffic)
+            ? "topology-edge-clickable"
+            : undefined,
           source: service.id.toString(),
           target: dependencyService.id.toString(),
-          label: dependency.protocol === "unknown" ? "" : dependency.protocol,
+          label: HIDDEN_EDGE_LABELS.has(dependency.protocol)
+            ? ""
+            : dependency.protocol,
           data: connectionData,
           ariaLabel: `Connection ${source.name} to ${target.name}. Inferred condition: ${RESOURCE_STATES[state].label}.`,
           style: {

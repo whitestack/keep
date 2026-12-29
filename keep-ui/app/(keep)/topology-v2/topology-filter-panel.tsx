@@ -3,22 +3,14 @@
 import { useState } from "react";
 import { Button } from "@tremor/react";
 import { showErrorToast } from "@/shared/ui";
-
-export type TopologyFiltersValue = {
-  vmNameRegex: string;
-  hypervisorName: string;
-  maxVmsPerHypervisor: string;
-};
+import {
+  DEFAULT_TOPOLOGY_FILTERS,
+  type TopologyFiltersValue,
+} from "@/app/(keep)/topology-v2/lib/topology-filters";
 
 type TopologyFiltersProps = {
   value: TopologyFiltersValue;
   onApply: (filters: TopologyFiltersValue) => void;
-};
-
-const emptyFilters: TopologyFiltersValue = {
-  vmNameRegex: "",
-  hypervisorName: "",
-  maxVmsPerHypervisor: "",
 };
 
 export function TopologyFilters({
@@ -28,11 +20,11 @@ export function TopologyFilters({
   const [isOpen, setIsOpen] = useState(false);
   const [filters, setFilters] = useState(value);
 
-  const activeCount = [
-    value.vmNameRegex,
-    value.hypervisorName,
-    value.maxVmsPerHypervisor,
-  ].filter((item) => item.trim() !== "").length;
+  const activeCount = (
+    Object.keys(DEFAULT_TOPOLOGY_FILTERS) as (keyof TopologyFiltersValue)[]
+  ).filter(
+    (field) => value[field].trim() !== DEFAULT_TOPOLOGY_FILTERS[field]
+  ).length;
 
   const updateFilter = (
     field: keyof TopologyFiltersValue,
@@ -42,13 +34,18 @@ export function TopologyFilters({
   };
 
   const handleApply = () => {
-    if (filters.vmNameRegex.trim()) {
+    const regexFilters = [
+      { label: "VM", pattern: filters.vmNameRegex.trim() },
+      { label: "hypervisor", pattern: filters.hypervisorName.trim() },
+    ];
+
+    for (const { label, pattern } of regexFilters) {
       try {
-        new RegExp(filters.vmNameRegex);
+        new RegExp(pattern);
       } catch {
         showErrorToast(
           new Error("Invalid regular expression"),
-          "Invalid VM name regex"
+          `Invalid ${label} name regex`
         );
         return;
       }
@@ -109,17 +106,25 @@ export function TopologyFilters({
 
             <div>
               <label htmlFor="hypervisor-name" className="mb-1 block text-sm">
-                Hypervisor name
+                Hypervisor name regex
               </label>
               <input
                 id="hypervisor-name"
                 className={inputClass}
                 value={filters.hypervisorName}
-                placeholder="e.g. EPYC04"
+                placeholder="e.g. EPYC0[1-4]"
                 onChange={(e) =>
                   updateFilter("hypervisorName", e.target.value)
                 }
+                aria-describedby="hypervisor-name-hint"
               />
+              <p
+                id="hypervisor-name-hint"
+                className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+              >
+                Without name filters, only the first hypervisor is shown. Use .*
+                to show all.
+              </p>
             </div>
 
             <div>
@@ -150,11 +155,11 @@ export function TopologyFilters({
               variant="secondary"
               size="sm"
               onClick={() => {
-                setFilters(emptyFilters);
-                onApply(emptyFilters);
+                setFilters(DEFAULT_TOPOLOGY_FILTERS);
+                onApply(DEFAULT_TOPOLOGY_FILTERS);
               }}
             >
-              Clear
+              Reset
             </Button>
 
             <Button
